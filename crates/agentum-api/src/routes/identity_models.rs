@@ -2,9 +2,7 @@
 //!
 //! Stores the per-(tenant, agent) labelling/resolution/threading config
 //! that sits on top of the raw `agent_schemas` dimensions. See
-//! migration `166_identity_models.sql` for the table shape and the
-//! design doc at `/Users/Nikhil-S/Projects/agentum/design/lib/data-customers.jsx`
-//! for the conceptual shape (`identityModel` object).
+//! migration `166_identity_models.sql` for the table shape.
 //!
 //! Routes:
 //!   * `GET  /api/v1/agents/:agent_id/identity-model` — returns the stored

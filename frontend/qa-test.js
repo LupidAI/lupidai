@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 
-const STORAGE_STATE = '/Users/akash.s/Desktop/agentum/frontend/tests/e2e/.auth/admin.json';
+const STORAGE_STATE = path.join(__dirname, 'tests/e2e/.auth/admin.json');
 const BASE_URL = 'http://localhost:3000';
 const VIEWPORT = { width: 1440, height: 900 };
 const SCREENSHOT_DIR = '/tmp/agentum-qa-screenshots';

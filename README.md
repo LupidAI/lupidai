@@ -121,7 +121,7 @@ You need Docker with Compose v2, `git` and `openssl`.
 
 ```bash
 git clone https://github.com/LupidAI/lupidai.git
-cd lupid
+cd lupidai
 
 # The stack refuses to start without these. Good.
 cat > .env <<EOF

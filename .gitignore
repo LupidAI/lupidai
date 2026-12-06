@@ -40,6 +40,9 @@ sdk/dotnet/**/obj/
 # Dart tool cache
 sdk/dart/.dart_tool/
 
+# Erlang/Elixir VM crash dumps
+erl_crash.dump
+
 # Gradle / Kotlin build cache
 sdk/kotlin/.gradle/
 sdk/kotlin/.kotlin/
