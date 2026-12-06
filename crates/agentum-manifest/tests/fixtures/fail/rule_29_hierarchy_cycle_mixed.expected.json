@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityHierarchyCycle",
+    "severity": "Error",
+    "path": "/spec/capabilities (cycle at a)"
+  }
+]

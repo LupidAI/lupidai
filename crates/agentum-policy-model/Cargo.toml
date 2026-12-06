@@ -1,0 +1,27 @@
+[package]
+name = "agentum-policy-model"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# R23 — the neutral policy model. A LEAF crate: no `agentum-*` crate, no
+# cedar, no regex. Endpoint crates (through `agentum-llm-filter`) and cloud
+# crates (through `agentum-authz-core`, `agentum-policy-dsl`, `agentum-api`)
+# share it, so it must stay free of both planes' dependencies.
+# `sha2` is here for `arguments_hash` (the HITL grant hash) and the context
+# digest; it is already in the dependency tree of every consumer.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+# Only for the tests that parse the generated schema and check that every
+# builder's output conforms to it.
+cedar-policy = { workspace = true }
+# R23 Verification 5: argument projection cost.
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "args"
+harness = false

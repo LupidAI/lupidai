@@ -1,0 +1,21 @@
+# Master design § Validation rule 9: a `customer_visible: true` child with
+# a `customer_visible: false` parent (orphan checkbox) is less ideal UX but
+# explicitly legal.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: hidden_parent
+      default_enabled: false
+      risk: medium
+      customer_visible: false
+    - id: orphan_visible
+      default_enabled: true
+      risk: low
+      parent_id: hidden_parent
+      customer_visible: true
+      display: "Orphan toggle"

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lupid.componentName" (list $ "zitadel-setup-script") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "zitadel-setup") | nindent 4 }}
+data:
+  zitadel-setup.py: |-
+{{ .Files.Get "files/zitadel-setup.py" | indent 4 }}
+  # V3b (2026-10): the frontend Deployment's initContainer uses this to wait
+  # for the zitadel-setup Job instead of `kubectl wait` — see
+  # files/wait-for-job.py and frontend-deployment.yaml. Shares this ConfigMap
+  # (not a new one) since both scripts are stdlib-Python, k8s-API-only
+  # bootstrap helpers for this same Job.
+  wait-for-job.py: |-
+{{ .Files.Get "files/wait-for-job.py" | indent 4 }}

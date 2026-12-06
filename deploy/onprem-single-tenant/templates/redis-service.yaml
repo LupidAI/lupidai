@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "redis") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "redis") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 6379
+      targetPort: redis
+      protocol: TCP
+      name: redis
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "redis") | nindent 4 }}

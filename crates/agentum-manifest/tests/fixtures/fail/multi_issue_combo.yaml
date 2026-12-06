@@ -1,0 +1,22 @@
+# Several rules fail at once — the validator must produce all of them.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+  agent_id: not-a-uuid
+  tenant_id: also-bad
+spec:
+  runtime:
+    binding_mode: zoinks
+  capabilities:
+    - id: BadId
+      default_enabled: false
+      risk: medium
+    - id: dup
+      default_enabled: false
+      risk: medium
+    - id: dup
+      default_enabled: false
+      risk: medium
+  deploy:
+    target: jupiter

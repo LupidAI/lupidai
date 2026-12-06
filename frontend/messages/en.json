@@ -1,0 +1,188 @@
+{
+  "app": {
+    "name": "Lupid",
+    "tagline": "Govern what reasons.",
+    "console": "Control Plane"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "close": "Close",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "remove": "Remove",
+    "loading": "Loading…",
+    "search": "Search"
+  },
+  "nav": {
+    "overview": "Overview",
+    "agents": "Agents",
+    "sessions": "Sessions",
+    "audit": "Audit",
+    "policies": "Policies",
+    "settings": "Settings",
+    "modules": {
+      "home": "Home",
+      "tenant": "Tenant",
+      "settings": "Settings"
+    },
+    "moduleDescriptions": {
+      "home": "Workspaces, projects, and their agents.",
+      "tenant": "Operators, groups, cross-workspace audit, compliance, billing."
+    },
+    "sections": {
+      "tenant": "Tenant",
+      "pipeline": "Pipeline",
+      "platform": "Platform",
+      "governance": "Governance",
+      "account": "Account",
+      "plan": "Plan"
+    },
+    "items": {
+      "operators": "Operators",
+      "groups": "Groups",
+      "audit": "Audit",
+      "compliance": "Compliance",
+      "billing": "Billing",
+      "flightRecorder": "Flight Recorder",
+      "identityProvider": "Identity Provider",
+      "tenantManagement": "Tenant Management",
+      "siemIntegration": "SIEM Integration",
+      "dataClassification": "Data Classification",
+      "auditRetention": "Audit Retention",
+      "auditKeys": "Audit Keys",
+      "complianceProfile": "Compliance Profile",
+      "securityKeys": "Security Keys",
+      "planAndTier": "Plan & Tier"
+    },
+    "homeEmpty": "Click the logo to return to Security Posture.",
+    "skipNavigation": "Skip navigation"
+  },
+  "login": {
+    "heading": "Sign in.",
+    "srHeading": "Sign in to Lupid",
+    "subtitle": "Continue to your operator console.",
+    "brandLine": "Govern what reasons.",
+    "brandSub": "Between every AI agent and everything it touches.",
+    "ssoCta": "Continue with Zitadel",
+    "ssoRedirecting": "Redirecting…",
+    "dividerEmail": "or with email",
+    "emailLabel": "Email",
+    "emailPlaceholder": "you@your-org.com",
+    "passwordLabel": "Password",
+    "capsLock": "CAPS LOCK",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "loading": "Loading…",
+    "signingIn": "Signing in…",
+    "submit": "Sign in",
+    "signedOut": {
+      "idle": "You were signed out after 30 minutes of inactivity. Sign in again to continue.",
+      "expired": "Your session expired. Sign in again to continue."
+    },
+    "errors": {
+      "invalidEmail": "Enter a valid email address",
+      "passwordRequired": "Password is required",
+      "invalidCredentials": "Invalid email or password",
+      "network": "Network error — is the dashboard server running?",
+      "ssoUnconfigured": "SSO is not configured — check NEXTAUTH_SECRET and Zitadel settings.",
+      "ssoFailed": "SSO sign-in failed — check Zitadel configuration.",
+      "authUnconfigured": "Authentication not configured.",
+      "oidcConfiguration": "Sign-in failed because this console was opened on an address the server isn't configured for. Reload using the canonical console URL, or ask an administrator to check NEXTAUTH_URL/AUTH_URL."
+    }
+  },
+  "errors": {
+    "root": {
+      "eyebrow": "Application error",
+      "heading": "The page failed to render.",
+      "fallback": "An unexpected error occurred while loading this page.",
+      "ref": "ref",
+      "retry": "Retry",
+      "backHome": "Back to home"
+    },
+    "dashboard": {
+      "eyebrow": "Dashboard error",
+      "heading": "This view failed to render.",
+      "fallback": "An unexpected error occurred in the dashboard.",
+      "ref": "ref",
+      "retry": "Retry this view",
+      "backHome": "Back to dashboard home"
+    }
+  },
+  "emptyState": {
+    "eyebrow": "nothing to show"
+  },
+  "errorState": {
+    "eyebrow": "Error",
+    "title": "Failed to load",
+    "description": "The request didn't return data. The server may be unreachable, or the response shape changed.",
+    "retry": "Retry"
+  },
+  "confirm": {
+    "remove": {
+      "cancel": "Cancel",
+      "confirm": "Remove"
+    }
+  },
+  "breakGlass": {
+    "title": "Break glass into \"{workspace}\"",
+    "description": "This grants you temporary WorkspaceOwner access. Every action is audit-logged and existing workspace members are notified.",
+    "visibleTitle": "This action is visible",
+    "visibleBody": "Workspace owners and admins will receive an email + dashboard notification with your name, the reason, and the expiry time.",
+    "reasonLabel": "Reason (min 10 characters)",
+    "reasonPlaceholder": "e.g., Owner left company; recovering workspace per ticket OPS-1234",
+    "reasonCounter": "{count} / 10 min",
+    "durationLabel": "Duration",
+    "duration1h": "1 hour",
+    "duration4h": "4 hours",
+    "duration24h": "24 hours (default)",
+    "duration72h": "3 days",
+    "duration168h": "7 days (max)",
+    "cancel": "Cancel",
+    "granting": "Granting…",
+    "submit": "Break glass",
+    "toastGranted": "Break-glass granted",
+    "toastExtended": "Break-glass extended",
+    "toastFailed": "Break-glass failed"
+  },
+  "freeze": {
+    "banner": {
+      "heading": "This tenant is frozen — governed traffic is halted",
+      "unfreezeTrigger": "Unfreeze tenant"
+    },
+    "emergency": {
+      "heading": "Emergency controls",
+      "body": "Freezing the tenant suspends <b>every active agent</b> at once — governed LLM and MCP traffic is denied at the engine until you unfreeze. Use only during an active incident.",
+      "freezeTrigger": "Freeze tenant"
+    },
+    "dialog": {
+      "freezeTitle": "Freeze the entire tenant?",
+      "unfreezeTitle": "Unfreeze the tenant?",
+      "freezeBlastGeneric": "This suspends ALL active agents in the tenant. Governed LLM and MCP traffic will be denied at the engine until you unfreeze.",
+      "freezeBlastCount": "This suspends ALL {count} active agent(s) in the tenant. Governed LLM and MCP traffic will be denied at the engine until you unfreeze.",
+      "unfreezeBlastGeneric": "This reactivates the agents this freeze suspended and resumes governed traffic.",
+      "unfreezeBlastCount": "This reactivates the {count} agent(s) this freeze suspended and resumes governed traffic.",
+      "reasonLabel": "Reason (min {min} characters)",
+      "freezeReasonPlaceholder": "e.g., Active breach; freezing tenant per incident SEC-1234",
+      "unfreezeReasonPlaceholder": "e.g., Incident resolved; restoring service per SEC-1234",
+      "reasonCounter": "{count} / {min} min",
+      "typedConfirmLabel": "Type <lit>{literal}</lit> or the tenant name <ten>{tenant}</ten> to confirm",
+      "cancel": "Cancel",
+      "freezing": "Freezing…",
+      "unfreezing": "Unfreezing…",
+      "freezeConfirm": "Freeze tenant",
+      "unfreezeConfirm": "Unfreeze tenant"
+    },
+    "toast": {
+      "frozenTitle": "Tenant frozen",
+      "frozenDescription": "{frozen} agent(s) suspended{failed}. Governed traffic is now halted.",
+      "frozenFailedSuffix": ", {count} failed",
+      "freezeFailed": "Freeze failed",
+      "unfrozenTitle": "Tenant unfrozen",
+      "unfrozenDescription": "{reactivated} agent(s) reactivated{failed}. Governed traffic resumed.",
+      "unfreezeFailed": "Unfreeze failed"
+    }
+  }
+}

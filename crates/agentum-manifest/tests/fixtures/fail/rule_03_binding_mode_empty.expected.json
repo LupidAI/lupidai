@@ -1,0 +1,7 @@
+[
+  {
+    "code": "BindingModeNotInAllowedSet",
+    "severity": "Error",
+    "path": "/spec/runtime/binding_mode"
+  }
+]

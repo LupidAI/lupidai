@@ -1,0 +1,12 @@
+# Rule 19 only emits a Warning, never an Error — but here we also declare
+# the Subagent entity so no warning fires.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: per_subagent
+    sub_agents: [bot_agent]
+  entity_types:
+    - name: Subagent

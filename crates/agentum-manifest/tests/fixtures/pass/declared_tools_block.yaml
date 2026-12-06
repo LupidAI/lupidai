@@ -1,0 +1,14 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: web_search
+      default_enabled: true
+      risk: low
+  declared_tools:
+    - name: tavily_search
+      capability: web_search

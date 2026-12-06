@@ -1,0 +1,159 @@
+# Agentum configuration example
+# Copy to agentum.yaml and fill in secrets before running
+
+# ── Server ports ───────────────────────────────────────────────────────────────
+gateway_port: 7070
+mcp_gateway_port: 7072
+api_port: 7071
+gateway_mode: "enforce"    # "enforce" (default, blocking) or "observe" (non-blocking, audit-only)
+
+# ── Tier quota + license enforcement ───────────────────────────────────────────
+# Quota enforcement mode.
+# advisory (default, pre-billing): log + warn header, allow through.
+# strict (post-billing): return 429 (numeric quota) / 403 (boolean feature) on breach.
+quota_enforcement_mode: advisory
+
+# License mode. Leave as "licensed" for production installs.
+# Set pilot_unlimited for self-hosted pilots without a Stripe subscription:
+# all tier caps (max_agents, audit TTL, alert rule count, ...) are bypassed.
+# See .claude/plan/issues/N04-license-bypass-pilot.md.
+license_mode: licensed
+
+# ── Database Tier 1: Primary store (control-plane + operator dashboard) ────────
+# PostgreSQL is required. Start via docker compose or supply your own instance.
+database_url: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+
+# ── Database Tier 2: Audit logs (high-volume write, time-series queries) ───────
+# ClickHouse is required — all audit events are written exclusively here.
+# No PostgreSQL fallback. Apply schema once: crates/agentum-audit/clickhouse_schema.sql
+#
+# Credentials match the bundled docker-compose ClickHouse user (see
+# docker-compose.yml `clickhouse` service env). For an external ClickHouse,
+# replace with your own connection string.
+clickhouse_url: "http://agentum:agentum_secret@localhost:8123"
+clickhouse_database: "agentum"
+
+# ── Database Tier 3: L2 Cache (route cache + JWT revocation) ───────────────────
+# Redis adds cross-process sharing (10 s TTL) and JWT revocation fast-path.
+redis_url: "redis://localhost:6379"
+# redis_password: ""           # omit or leave blank if no AUTH required
+
+# ── Database Tier 4: Hot-path TTL copy (sessions, leases, agent_cache) ─────────
+# ScyllaDB is required — hot copies of sessions, credential_leases, and agent_cache.
+# agent_cache has 30-min TTL; used by gateway for ~200ns auth vs ~1-2ms PostgreSQL.
+# No PostgreSQL fallback. Schema is applied automatically on first connect.
+scylla_nodes: ["127.0.0.1:9042"]
+scylla_keyspace: "agentum"   # keyspace created automatically on first connect
+
+# ── Paths ──────────────────────────────────────────────────────────────────────
+policies_dir: "./policies/cedar"
+certs_dir: "./certs"
+
+# ── Logging ────────────────────────────────────────────────────────────────────
+log_level: "info"
+
+# ── Secrets — DO NOT inline in this file ──────────────────────────────────────
+#
+# Set these via environment variables only — never commit a real value
+# to YAML. `agentum doctor config` warns when the YAML contains a real-
+# looking secret. Generate each with:
+#
+#     openssl rand -hex 32
+#
+# Then export before starting the server:
+#
+#     export AGENTUM__ENCRYPTION_KEY_HEX=<hex>
+#     export AGENTUM__CAPABILITY_SECRET_HEX=<hex>
+#     export AGENTUM__OPERATOR_SECRET_HEX=<hex>
+#
+# Empty strings here let the loader fall through to the env var. The
+# strict `validate()` step at startup will reject a missing or short
+# value with a clear error before the binary opens its database pool.
+encryption_key_hex: ""
+capability_secret_hex: ""
+operator_secret_hex: ""
+
+# ── API key minting policy ────────────────────────────────────────────────────
+# Whether SuperAdmins / Admins can mint API keys with `agent_scope` set.
+# - On-prem (single-tenant or trusted operators): leave as `true`.
+# - SaaS / shared infra: set to `false`. Individual tenants can then opt in
+#   via PUT /api/v1/admin/tenant-settings/:tenant_id.
+# Per-tenant rows in `tenant_settings.allow_scoped_admin` override this default.
+scoped_admin_keys_enabled: true
+
+# ── Self-service SaaS signup (Sprint 2.1.6 / G32) ─────────────────────────────
+# When `true`, the public `POST /api/v1/signup` endpoint is live: anyone can
+# submit {org_name, admin_email, admin_password} and get back a new tenant,
+# first admin operator, and first admin API key in a single unauthenticated
+# call.  Rate-limited to 5 requests per source IP per hour regardless of this
+# flag.  Leave as `false` on on-prem deployments — a stray port-7071 exposure
+# would otherwise leak a tenant-provisioning path.
+self_service_signup: false
+
+# Optional: URL of the Agentum dashboard.  Returned verbatim in the
+# `POST /signup` response so newly-onboarded tenants know where to log in.
+# Omit to return `null` in that field.
+# dashboard_url: "https://dashboard.agentum.ai"
+
+# ── JWKS cache TTL (verified-mode end-user JWTs) ──────────────────────────────
+# How long (in seconds) Agentum caches a tenant IdP's JSON Web Key Set before
+# refetching. Shorter values shrink the window during which a compromised-
+# and-rotated IdP signing key would still be accepted; longer values reduce
+# load on the IdP's JWKS endpoint.
+# Default: 3600 (1h).  Regulated deployments may want 300–900.
+# Operators can force-evict a tenant's cached JWKS out-of-band via
+# `POST /admin/tenant-idp/:tenant_id/refresh-jwks` or
+# `agentum admin idp refresh-jwks --tenant <uuid>` without changing this.
+jwks_cache_ttl_seconds: 3600
+
+# Optional programmatic management API access for SDKs/services.
+# Store only Argon2 hashes here, never plaintext keys.
+api_keys:
+  # System-tenant admin key (no tenant_id → resolves to system tenant).
+  # The `$argon2id$...$REPLACE_WITH_BASE64_*` placeholders are recognised
+  # by `agentum doctor config` and skipped; replace them in your own
+  # `agentum.yaml` AND keep that file out of source control.
+  - key_hash: "$argon2id$v=19$m=19456,t=2,p=1$REPLACE_WITH_BASE64_SALT$REPLACE_WITH_BASE64_HASH"
+    email: "sdk-admin@agentum.local"
+    role: "admin"
+  # Per-tenant key: scopes all requests to a specific tenant UUID
+  # - key_hash: "$argon2id$v=19$m=19456,t=2,p=1$REPLACE_WITH_BASE64_SALT$REPLACE_WITH_BASE64_HASH"
+  #   email: "sdk-operator@tenant.example.com"
+  #   role: "operator"
+  #   tenant_id: "00000000-0000-0000-0000-000000000001"
+
+# ── Audit (R06: endpoint prompt-body capture) ─────────────────────────────────
+# How much of the agent's outbound LLM prompt body the endpoint MITM
+# pipeline records into the audit segment. Three modes:
+#
+#   none     — record only the existing PromptDlpFinding (content
+#              hash + kind tags). The literal text is never captured.
+#   redacted — DEFAULT. Capture each user/system/assistant message
+#              with every detected PII span replaced by a typed
+#              token (e.g. `[REDACTED:email]`, `[REDACTED:credit_card]`).
+#              Per-message body is hard-capped at 8 KB with a
+#              truncation marker.
+#   raw      — Enterprise tier only. Wires through but content is
+#              still redacted in R06; literal-byte retention lands
+#              with R06b/R07 (segment encryption). Free / starter /
+#              pro tiers silently downgrade to `redacted` and emit a
+#              `warn!` once at startup.
+#
+# capture_prompt_body: redacted
+
+# ── Lifecycle ─────────────────────────────────────────────────────────────────
+# Seconds to wait for a HITL approval before auto-deny
+hitl_timeout_seconds: 300
+# Days of inactivity before an access review is triggered
+access_review_days: 90
+
+# Optional webhook for critical alerts (kill-switch, access review, shadow agent)
+# alert_webhook_url: "https://hooks.slack.com/services/..."
+
+# ── PDP (opt-in, ADR-0017) ─────────────────────────────────────────────────────
+# Per ADR-0017, the local PDP sidecar is opt-in via the presence of
+# AGENTUM_PDP_URL (env var, read by the TS SDK at sdk/typescript/src/init.ts).
+# Leave both env vars unset for zero-config central-only routing.
+# Set AGENTUM_PDP_URL=http://127.0.0.1:7080 for loopback TCP PDP (token required),
+# or AGENTUM_PDP_URL=unix:///run/agentum/pdp.sock for UDS PDP (peer-cred auth; L08).
+# There is no AGENTUM_PDP_ENABLED flag — the URL's presence is the toggle.

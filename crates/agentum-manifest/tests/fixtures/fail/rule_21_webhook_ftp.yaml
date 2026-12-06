@@ -1,0 +1,11 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  enrichment:
+    webhooks:
+      - id: bad_scheme
+        url: ftp://example.com/files

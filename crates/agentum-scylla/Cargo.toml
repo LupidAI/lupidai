@@ -1,0 +1,13 @@
+[package]
+name = "agentum-scylla"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+scylla = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+anyhow = { workspace = true }
+futures = { workspace = true }

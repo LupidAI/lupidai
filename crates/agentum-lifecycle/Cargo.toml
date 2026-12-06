@@ -1,0 +1,40 @@
+[package]
+name = "agentum-lifecycle"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+agentum-identity = { path = "../agentum-identity" }
+agentum-authn = { path = "../agentum-authn" }
+agentum-audit = { path = "../agentum-audit" }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+clickhouse = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+metrics = { workspace = true }
+reqwest = { workspace = true }
+dashmap = { workspace = true }
+ahash = { workspace = true }
+anyhow = { workspace = true }
+moka = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+# R25 Phase 1 — streaming rule engine.
+aho-corasick = { workspace = true }
+arc-swap = { workspace = true }
+smallvec = { workspace = true }
+hyperloglogplus = { workspace = true }
+sketches-ddsketch = { workspace = true }
+
+[dev-dependencies]
+# Z11 / S01 — synthetic Slack webhook for the slack_delivery integration test.
+wiremock = "0.6"

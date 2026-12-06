@@ -1,0 +1,38 @@
+[package]
+name = "agentum-audit-endpoint"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# ENG-5 — the lean endpoint audit shipper extracted from `agentum-audit`. Holds
+# `endpoint::*` (Shield-side producers + flusher + segment + shipper) and the
+# `key_sealing` KEK helper. Lean deps ONLY — NO sqlx / clickhouse / scylla — so
+# the OSS engine binaries (shield / shield-proxy / mitm-core) don't pull the
+# platform audit-store tree.
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+hex = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
+aes-gcm = { workspace = true }
+
+# Endpoint audit pipeline (Shield-side producers + flusher).
+flume = "0.11"
+blake3 = "1.5"
+zstd = "0.13"
+
+# R10 — `key_sealing` so both the daemon and shield-proxy can share the same KEK.
+age = "0.10"
+
+[dev-dependencies]
+tempfile = "3"

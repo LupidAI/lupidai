@@ -1,0 +1,28 @@
+// Default observe-mode starter template.
+//
+// This file is read by `register_agent` when the caller requests the
+// `default_observe` policy profile (or passes no `policy_profile` at all).
+// The handler renders a copy with `__AGENT_ID__` substituted with the
+// newly created agent's UUID, then installs it via
+// `PolicyEngine::load_inline`. The substituted rule is:
+//
+//     permit(principal == Agentum::Agent::"<agent_uuid>", action, resource);
+//
+// Scoping the permit to the specific agent (rather than an unbounded
+// `permit(principal, action, resource);` that used to live here) keeps
+// multi-tenant blast-radius bounded while still ensuring SDK probes like
+// `/policies/simulate` return `Allow` out of the box in observe mode.
+//
+// Enforce-mode suppression: in `gateway_mode: "enforce"` this template is
+// NOT auto-applied — `register_agent` promotes the request to
+// `policy_profile: "empty"` and emits a warning. The reason is that a
+// blanket permit would silently shadow any tighter per-agent rule a
+// tenant installs later (a HITL-threshold policy that should deny over
+// Rs.5000 never fires because the blanket permit returns Allow first).
+// In enforce mode, explicitly install a per-agent policy via
+// `PUT /api/v1/policies/:agent_id` before the agent goes live.
+//
+// To remove a previously auto-applied default (e.g. when upgrading an
+// observe-mode tenant to enforce) call `DELETE /api/v1/policies/:agent_id`,
+// then install the intended narrower policy.
+permit(principal == Agentum::Agent::"__AGENT_ID__", action, resource);

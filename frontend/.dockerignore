@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+*.log
+npm-debug.log*
+test-results
+playwright-report
+.env*.local
+.env.*.local
+README.md
+CLAUDE.md
+AGENTS.md
+qa-test.js
+tsconfig.tsbuildinfo

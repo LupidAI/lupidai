@@ -1,0 +1,75 @@
+[package]
+name = "agentum-integration-tests"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+publish = false
+
+# Library deps for `src/rbac_seeding.rs` — these are compiled into the lib
+# itself (not just test targets). Mirrored in dev-dependencies so existing
+# `tests/*.rs` files can keep importing them too. `publish = false` keeps
+# the broader dep set fine.
+[dependencies]
+agentum-api = { path = "../agentum-api" }
+sqlx   = { workspace = true }
+uuid   = { workspace = true }
+hmac   = { workspace = true }
+sha2   = { workspace = true }
+hex    = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+tokio  = { workspace = true }
+
+[dev-dependencies]
+agentum-api    = { path = "../agentum-api" }
+agentum-audit  = { path = "../agentum-audit" }
+agentum-authn  = { path = "../agentum-authn" }
+agentum-authz  = { path = "../agentum-authz" }
+agentum-core   = { path = "../agentum-core" }
+agentum-identity = { path = "../agentum-identity", features = ["test-utils"] }
+agentum-lifecycle = { path = "../agentum-lifecycle" }
+agentum-gateway   = { path = "../agentum-gateway" }
+tokio  = { workspace = true }
+axum   = { workspace = true }
+sqlx   = { workspace = true }
+tempfile = "3"
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+hmac   = { workspace = true }
+sha2   = { workspace = true }
+hex    = { workspace = true }
+uuid   = { workspace = true }
+argon2 = { workspace = true }
+chrono = { workspace = true }
+# S1-11a: tests/s1_08_schema_http.rs C-series seeds audit_events
+# directly to exercise the data-loss probe path end-to-end.
+clickhouse = "0.11"
+# S1-16: tests/s1_16_schema_sse.rs needs `bytes_stream()` + line-oriented
+# SSE parsing on the response body.
+futures = { workspace = true }
+# S1-15: tests/identity_schema_e2e.rs spawns a plain-HTTP `wiremock`
+# mock to stand in for the upstream enrichment classifier.
+wiremock = "0.6"
+# S1-15: same test uses `serde_yaml` to round-trip the fixture YAML
+# through `serde_json::Value` before POSTing the schema definition.
+serde_yaml = { workspace = true }
+# S1-15: `anyhow::Result` is the existing convention in this crate's
+# helpers (matches the orchestrator-style helper pattern).
+anyhow = { workspace = true }
+# R-series endpoint segment compression in integration fixtures (from main).
+zstd = "0.13"
+# S1-15: tests opt in to in-test tracing capture so server-side error
+# logs (e.g. install_schema 500s) surface via `--nocapture`.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+# R23 WP-Z: `tests/r23_policy_foundation.rs` drives every plane's describer
+# and engine (endpoint, cloud gateway, MCP gateway, R22, SDK) and checks the
+# built contexts against the generated Cedar schema.
+agentum-authz-core = { path = "../agentum-authz-core" }
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+agentum-mitm-core = { path = "../agentum-mitm-core" }
+agentum-pdp = { path = "../agentum-pdp" }
+agentum-policy-bundle = { path = "../agentum-policy-bundle" }
+agentum-policy-dsl = { path = "../agentum-policy-dsl" }
+agentum-policy-model = { path = "../agentum-policy-model" }
+cedar-policy = { workspace = true }

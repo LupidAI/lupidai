@@ -1,0 +1,17 @@
+apiVersion: v2
+name: agentum
+description: Agentum — identity, authorization, and audit control plane for AI agents
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/LupidAI/lupidai
+sources:
+  - https://github.com/LupidAI/lupidai
+keywords:
+  - agentum
+  - agent-authorization
+  - cedar
+  - audit
+  - mcp
+maintainers:
+  - name: Agentum maintainers

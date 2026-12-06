@@ -1,0 +1,56 @@
+[package]
+name = "agentum-capabilities"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# S3-06 — `agentum-capabilities` crate skeleton. Pure scaffolding for the
+# capability-registry primitive: provides the workspace slot and the module
+# split (registry / closure / effective / toggle / cache + typed error enum)
+# that downstream Spec-3 tickets (S3-07 through S3-11) fill in. No business
+# logic ships in this ticket.
+#
+# Spec: `.claude/plan/CAPABILITY_REGISTRY_AND_TOGGLES.md` (canonical module
+# split at lines 866–881).
+#
+# NOTE — provisional crate location. S05 plans a three-tier reorg into
+# `crates/{core,web,endpoint}/`; this crate will move once that lands. Keeping
+# it at `crates/agentum-capabilities/` for the Phase 1 cut.
+#
+# NOTE — `agentum-core` / `agentum-manifest` are intentionally NOT pulled in
+# at the skeleton stage. The S3-07 fixer (registry DAO) is the first ticket
+# that actually references shared model types and should add those path deps
+# alongside the first compiled call site, so the dep edge is motivated by a
+# concrete consumer rather than speculative scaffolding.
+#
+# S3-07 (registry DAO) audit: `agentum-core` does NOT expose a `TenantId` /
+# `ProjectId` / `AgentId` newtype today (grep confirmed: no `pub struct
+# TenantId` etc. in `crates/agentum-core/src/`). The DAO therefore uses raw
+# `Uuid` / `&str` at the seam, matching the precedent in
+# `crates/agentum-revisions/src/dao/agent_revisions.rs`. If/when core grows
+# those newtypes, swap them in alongside the consumer call sites in S3-08+.
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["serde"] }
+# S3-07 — `Capability.declared_at` mirrors the `TIMESTAMPTZ` column in
+# `capabilities`; `DateTime<Utc>` is the canonical sqlx mapping used by
+# `agentum-revisions` for `agent_revisions.submitted_at` et al.
+chrono = { workspace = true }
+# S3-09 — `set_hash` column on `customer_effective_capabilities` is a SHA-256
+# over the sorted effective-ON capability set. Pulled in at skeleton time so
+# the S3-09 fixer can land the algorithm without a Cargo.toml round-trip.
+sha2 = { workspace = true }
+# S3-10 — L1 in-memory cache keyed by `(tenant_id, scope_id)`.
+dashmap = { workspace = true }
+# S3-10 / S3-11 — cache + toggle abstractions are async trait surfaces so the
+# Postgres + Scylla backings can be swapped under test.
+async-trait = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

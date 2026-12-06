@@ -1,0 +1,31 @@
+-- US-3b / R1b — human-readable display name, encrypted at rest.
+--
+-- `display_name` (migration 097) was hardcoded NULL for 100% of users:
+-- `upsert_agent_user_inner` never populated it, and the one human field
+-- (`user_email`) is tokenized/dropped by the per-tenant agent PII pipeline
+-- before storage, so no plaintext name survived to display. Operators only
+-- ever saw opaque canonical-user hashes.
+--
+-- Fix: the R22 proxy + SDK planes capture the schema-declared `display`
+-- dimension value RAW (BEFORE `apply_dimension_masking`) and ship it to
+-- central, which encrypts it under the CENTRAL-reversible cipher
+-- (`AppState::revisions_cipher`, the same AES-256-GCM key that protects
+-- `actor_pseudonyms`) — NOT the per-tenant agent masking key. Operator
+-- console reveal is RBAC-gated (`OperatorRole::Admin`+); below that the
+-- name is withheld (NULL) so an under-privileged operator sees only the
+-- opaque canonical id (no leak).
+--
+-- Layout of the ciphertext (per `agentum_revisions::encryption::PiiCipher`):
+--   nonce (12 B) || ciphertext || tag (16 B).
+--
+-- GDPR Article 17: nulling this column (+ the plaintext `display_name`)
+-- erases the human-readable name while the row + its aggregates survive.
+-- Fill-once on ingest (COALESCE-guarded) so a later event with a different
+-- name never clobbers a set value; erasure is a deliberate UPDATE.
+--
+-- The pre-existing plaintext `display_name TEXT` column (migration 097)
+-- stays for backward-compat but remains unpopulated by the new paths;
+-- `encrypted_display_name` is the source of truth for the display name.
+
+ALTER TABLE agent_users
+    ADD COLUMN IF NOT EXISTS encrypted_display_name BYTEA;

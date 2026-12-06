@@ -1,0 +1,30 @@
+[package]
+name = "agentum-llm-filter"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+# R23: the neutral policy model (action vocabulary, context v3, tool
+# descriptors, program flag tables). A leaf crate: serde + serde_json + sha2,
+# no agentum-core and no cedar, so this crate keeps shipping to the endpoint.
+agentum-policy-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+metrics = { workspace = true }
+# R01 Gate-2 v2: tree-sitter front-end for the shell analyzer (shell_v2).
+tree-sitter = { workspace = true }
+tree-sitter-bash = { workspace = true }
+# R01 DB-client classifier (shell_model::db): SQL statement classification.
+sqlparser = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+criterion = { version = "0.5", features = ["html_reports"] }
+
+# R23 Verification 5: describe::tool_call cost.
+[[bench]]
+name = "describe"
+harness = false

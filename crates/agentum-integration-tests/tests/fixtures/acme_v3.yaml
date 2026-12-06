@@ -1,0 +1,106 @@
+# Example multi-dimension manifest — S1-15 E2E test fixture.
+#
+# Carries the 5 dimensions from `.claude/plan/IDENTITY_SCHEMA_PRIMITIVE.md`
+# §End-to-end (multi-dimension shape). Diverges from the canonical shape in
+# `sdk/typescript/tests/manifest/fixtures/acme_v3.yaml` in two
+# **test-only** ways (per S1-15 spec):
+#
+#   1. `environment` is sourced from `context` rather than `derived` so the
+#      E2E test does not double as a regression-detector for the
+#      derived-template engine (those have dedicated S1-13 unit tests).
+#
+#   2. `enrichments.classify_user.allow_http: ${ALLOW_HTTP}` lets the test
+#      point the enrichment at a plain-HTTP `wiremock` mock. Customer
+#      manifests MUST NOT set `allow_http: true`; the SDK emits a
+#      one-shot warning when it accepts the escape. See S1-15 Pre-1.
+#
+# `${MOCK_CLASSIFIER_URL}` and `${ALLOW_HTTP}` are substituted by the
+# test harness via `.replace(...)` before POSTing to
+# `/api/v1/tenants/:tid/schema`.
+
+# `version` is the install-time monotonic schema-version counter, not the
+# upstream product revision (which this fixture's filename pins as "v3"). The
+# server's install handler increments this on each push; the SDK reads it
+# back via `getActiveSchema().version`. Start at 1 so the E2E test's
+# step-10 SSE-reload assertion can compare against version 2 after the
+# `_plus_region` bump.
+version: 1
+scoping_dimension: account_id
+
+dimensions:
+  - name: account_id
+    source:
+      kind: request_header
+      header: x-vendor-account-id
+      when_missing: reject
+    scoping: true
+    required: true
+    cedar:
+      attribute: account
+      type: String
+    clickhouse:
+      column: dim_account_id
+      codec: LowCardinality(String)
+    pii: false
+
+  - name: bot_id
+    source:
+      kind: context
+      path: bot_id
+    required: true
+    cedar: { attribute: bot, type: String }
+    clickhouse: { column: dim_bot_id, codec: String }
+    pii: false
+
+  - name: environment
+    source:
+      kind: context
+      path: environment
+    required: true
+    cedar: { attribute: environment, type: String }
+    clickhouse: { column: dim_environment, codec: 'LowCardinality(String)' }
+    pii: false
+
+  - name: user_id_h
+    source:
+      kind: context
+      path: user_id
+    pii: hash
+    cedar: { attribute: user_id, type: String }
+    clickhouse: { column: dim_user_id_h, codec: String }
+
+  - name: user_class
+    source:
+      kind: enrichment
+      enrichment_ref: classify_user
+    required: false
+    cedar:
+      attribute: user_class
+      type: String
+      enum: [paying, trial, demo, anonymous]
+    clickhouse: { column: dim_user_class, codec: 'LowCardinality(String)' }
+    pii: false
+
+enrichments:
+  classify_user:
+    kind: http
+    url: ${MOCK_CLASSIFIER_URL}
+    method: POST
+    timeout_ms: 1000
+    on_failure: fail_open
+    allow_http: ${ALLOW_HTTP}     # test-only — see header comment + S1-15 Pre-1
+    include_dimensions: [account_id, bot_id]
+    cache:
+      key: [account_id, bot_id]
+      ttl_ms: 60000
+    auth:
+      secret_ref: env:LUPID_CLASSIFY_HMAC
+    response:
+      # The S1-14 validator requires `response.shape` to include the
+      # enrichment ref ("classify_user") as a key — that is the JSON
+      # field the webhook returns and the resolver reads. The dimension
+      # `user_class` is bound to this enrichment via `enrichment_ref`,
+      # so resolver-side `result.values["classify_user"]` populates
+      # `dim_user_class`.
+      shape:
+        classify_user: string

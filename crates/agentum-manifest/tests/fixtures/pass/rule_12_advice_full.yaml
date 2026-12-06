@@ -1,0 +1,17 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: web_search
+      default_enabled: true
+      risk: low
+  policies:
+    - id: p_advice_full
+      default_enabled: false
+      risk: medium
+      capability: web_search
+      advice: "require_hitl:approvals=2,timeout=600"

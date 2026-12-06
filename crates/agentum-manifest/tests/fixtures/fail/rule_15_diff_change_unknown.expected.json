@@ -1,0 +1,7 @@
+[
+  {
+    "code": "ApprovalRuleDiffChangeUnknown",
+    "severity": "Error",
+    "path": "/spec/approval/rules/0/diff_change"
+  }
+]

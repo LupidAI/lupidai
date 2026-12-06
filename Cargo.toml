@@ -1,0 +1,260 @@
+[workspace]
+members = [
+    "crates/agentum-cache",
+    "crates/agentum-scylla",
+    "crates/agentum-core",
+    "crates/agentum-identity",
+    "crates/agentum-identity-schema",
+    "crates/agentum-authn",
+    "crates/agentum-authz",
+    # ENG-4 — sqlx-free Cedar logic (advice parser, deny codes, declared-tools
+    # fence, entity builder) extracted from `agentum-authz` so the OSS engine
+    # binaries (PDP / shield) link the Cedar primitives without pulling sqlx /
+    # the Postgres-backed policy store. `agentum-authz` re-exports every moved
+    # symbol so platform crates compile unchanged.
+    "crates/agentum-authz-core",
+    "crates/agentum-lifecycle",
+    "crates/agentum-audit",
+    # ENG-5 — lean endpoint audit shipper (endpoint::* + key_sealing) extracted
+    # from `agentum-audit` so the OSS engine binaries (shield / shield-proxy /
+    # mitm-core) link the shipper without pulling clickhouse / sqlx. `agentum-audit`
+    # re-exports both modules so platform crates compile unchanged.
+    "crates/agentum-audit-endpoint",
+    "crates/agentum-audit-macros",
+    "crates/agentum-gateway",
+    "crates/agentum-api",
+    "crates/agentum-sdk",
+    "crates/agentum-mcp",
+    "crates/agentum-vault",
+    "agentum-cli",
+    "crates/agentum-pdp",
+    "crates/agentum-policy-dsl",
+    # R23 — neutral leaf crate: the action vocabulary, the typed fact model
+    # (context v3), the tool-argument projection, tool descriptors, program
+    # flag tables and the generated Cedar schema. No `agentum-*`, cedar or
+    # regex dependency, so endpoint and cloud crates can both link it.
+    "crates/agentum-policy-model",
+    "crates/agentum-policy-bundle",
+    "crates/agentum-compliance",
+    "crates/agentum-llm-filter",
+    "crates/agentum-integration-tests",
+    # Shared types between the eBPF TC hook (bpfel target) and gateway userspace.
+    # crates/agentum-ebpf is NOT in this workspace — it cross-compiles to bpfel-unknown-none.
+    "crates/agentum-ebpf-common",
+    "crates/agentum-shield",
+    "crates/agentum-shield-proxy",
+    "crates/agentum-injector",
+    "crates/agentum-shield-tunnel-protocol",
+    # Shared MITM-CA machinery (issuance + cert cache) used by both the
+    # cloud gateway and the endpoint shield-proxy. Extracted in P.1a.
+    "crates/agentum-local-ca",
+    # Shared canonical + operator-extensible LLM API domain matcher.
+    # Used by `agentum-gateway` (MITM selector) and by `agentum-shield`
+    # (LLM discovery). Extracted in P.1a.
+    "crates/agentum-llm-domains",
+    # Shared MITM body-parser scaffolding — the `MitmContext` trait
+    # plus supporting audit event types. Seam between the generic LLM
+    # body parser and deployment-specific state (cloud gateway vs
+    # endpoint shield-proxy). Landed in sprint P.1c (step 1).
+    "crates/agentum-mitm-core",
+    # AI-specific DLP: classifier trait + built-in PII detectors +
+    # inline redaction applied to request/response bodies by whichever
+    # proxy the deployment uses (cloud gateway or endpoint shield-proxy).
+    # Added in D.1.
+    "crates/agentum-dlp",
+    # P.2a.1: libssl symbol resolver — ELF parsing of libssl.so, returns
+    # file offsets of SSL_write/SSL_read/_ex for uprobe attach. First
+    # link of the universal-interception chain; pure userspace. P.2a.2
+    # (uprobe attach + ringbuf) consumes these offsets.
+    "crates/agentum-tls-probe-resolver",
+    # P.2a.2 — shared BPF↔userspace event types for the uprobe ringbuf.
+    # Mirrors agentum-ebpf-common (TC + cgroup/connect4 pipeline).
+    # Endpoint-only — no cloud-gateway crate may import this.
+    "crates/agentum-ebpf-uprobe-common",
+    # S2-A01 — agent-manifest revision storage (Postgres-backed). The full
+    # Layer-B scaffolding (state machine, push-token middleware, apply step)
+    # lands incrementally; this skeleton hosts the typed DAO over the
+    # `agent_revisions` table (migration 137) so subsequent S2-* tickets have
+    # a home.
+    "crates/agentum-revisions",
+    # S2-B01 — `agentum-manifest` crate skeleton. Pure scaffolding: typed
+    # YAML manifest root + parser/validator/printer stubs. Real parsing
+    # logic lands in S2-D01; canonical Cedar printer in S2-C01. Consumed by
+    # `agentum-revisions`, `agentum-cli`, `agentum-api`.
+    "crates/agentum-manifest",
+    # S3-06 — `agentum-capabilities` crate skeleton. Hosts the capability
+    # registry / closure-table / effective-set / toggle / cache modules.
+    # Implementations land incrementally in S3-07 through S3-11. Provisional
+    # location — S05's three-tier reorg will move it under
+    # `crates/{core,web,endpoint}/`.
+    "crates/agentum-capabilities",
+]
+resolver = "2"
+
+[workspace.package]
+version = "2.0.0"
+rust-version = "1.75"
+# Whole-monorepo licence. Every workspace member inherits this via
+# `license.workspace = true`. The two workspace-EXCLUDED BPF crates
+# (crates/agentum-ebpf, crates/agentum-ebpf-uprobe) cannot inherit and
+# declare `license = "Apache-2.0"` literally instead.
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# R23: the neutral policy model (see the member comment above).
+agentum-policy-model = { path = "crates/agentum-policy-model" }
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.7", features = ["macros", "multipart"] }
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+tower = { version = "0.4", features = ["full"] }
+tower-http = { version = "0.5", features = ["cors", "trace", "compression-gzip", "decompression-gzip", "fs", "limit"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_path_to_error = "0.1"
+serde_yaml = "0.9"
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "any", "uuid", "chrono", "migrate"] }
+clickhouse = { version = "0.11", features = ["uuid"] }
+scylla = { version = "0.14", features = ["chrono-04"] }
+fred = { version = "9", features = ["i-keys", "i-hashes", "i-sorted-sets", "serde-json"] }
+cedar-policy = "4.10"
+ed25519-dalek = { version = "2", features = ["rand_core", "serde", "pkcs8", "batch"] }
+jsonwebtoken = "9"
+rcgen = { version = "0.13", features = ["crypto"] }
+rustls = { version = "0.23", features = ["ring"] }
+tokio-rustls = "0.26"
+ring = "0.17"
+aes-gcm = "0.10"
+# S2-A03 — explicit scrub for plaintext PII buffers (actor_pseudonyms cipher
+# key + scratch). The crate is already in the lockfile as a transitive dep of
+# aes-gcm; promoting it to a workspace dep so direct call sites pin the same
+# version.
+zeroize = "1"
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+config = "0.14"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+minijinja = { version = "2", features = ["loader"] }
+regex = "1"
+thiserror = "1"
+# R01 Gate-2 v2 shell analyzer (agentum-llm-filter only). MIT; C grammar built via cc.
+tree-sitter = "0.25"
+tree-sitter-bash = "0.25"
+# R01 DB-client classifier (agentum-llm-filter shell_model::db). `visitor` walks
+# function calls / relations; default features off (no stacker / cc build step).
+sqlparser = { version = "0.63", default-features = false, features = ["std", "visitor"] }
+anyhow = "1"
+reqwest = { version = "0.12", features = ["json", "rustls-tls-native-roots", "rustls-tls-webpki-roots"], default-features = false }
+rand = "0.8"
+# ENG-1: optional JSON Schema derivation for the public `EnforcementBundle`
+# contract. Feature-gated everywhere (the `schema` feature on each crate that
+# derives `JsonSchema`) so normal/hot builds never pull it. See
+# `crates/agentum-pdp/schemas/`.
+schemars = "0.8"
+base64 = "0.22"
+base64-simd = "0.8"
+hex = "0.4"
+sha2 = "0.10"
+hmac = "0.12"
+once_cell = "1"
+dashmap  = "5"
+papaya   = "0.1"
+ahash = "0.8"
+httparse = "1"
+memchr = "2"
+governor = { version = "0.6", features = ["std", "dashmap"] }
+moka = { version = "0.12", features = ["future", "sync"] }
+crossbeam-queue = "0.3"
+parking_lot = "0.12"
+# PRE-S2-10b — LRU cache for the OIDC JWKS verifier. Already in the lock as
+# a transitive dep (lru 0.12.x); promoted to a workspace dep so the version
+# pin lives in one place.
+lru = "0.12"
+core_affinity = "0.8"
+# Sprint 2.7.2.2 — S3 Object Lock anchor backend
+aws-sdk-s3 = "1"
+aws-config = "1"   # OPEN-33: needed by agentum-audit s3-object-lock feature
+aho-corasick = "1"
+regex-automata = { version = "0.4", features = ["meta", "unicode"] }
+bloomfilter = "1"
+rayon = "1"
+xorf        = "0.8"
+mimalloc = { version = "0.1", default-features = false }
+arc-swap = "1"
+smallvec = { version = "1", features = ["serde"] }
+# R25 — mergeable sketches for streaming distinct-count / percentile metrics.
+hyperloglogplus = "0.4"
+sketches-ddsketch = "0.3"
+# D2 — filesystem watcher for Cedar policy hot-reload (operator-edit detection).
+# `notify-debouncer-mini` coalesces rapid edit bursts (atomic tmp+rename, vim
+# swap files, etc.) into a single batched event before we dispatch to
+# `PolicyEngine::reload_tenant`.
+notify = "6"
+notify-debouncer-mini = "0.4"
+pkcs8 = { version = "0.10", features = ["pem"] }
+# CAPSTONE-WEBAUTHN — client-attested (passkey) revision signing. The
+# maintained ceremony engine (start/finish passkey registration +
+# authentication, RP-id/origin pinning, COSE parsing, sign-count handling).
+# `danger-allow-state-serialisation` lets us persist the in-progress
+# `PasskeyRegistration` / `PasskeyAuthentication` state to the
+# `webauthn_ceremony_states` table between begin/finish;
+# `danger-credential-internals` is NOT needed — the public `Passkey`
+# accessors (`cred_id`, `get_public_key`) cover the broken-out columns.
+webauthn-rs = { version = "0.5.2", features = ["danger-allow-state-serialisation"] }
+# Wire types for the browser-facing ceremony JSON (re-exported by
+# webauthn-rs::prelude, but referenced directly by the route DTOs).
+webauthn-rs-proto = "0.5.2"
+url = "2"
+http = "1"
+bytes = "1"
+metrics = "0.23"
+metrics-exporter-prometheus = "0.15"
+futures = "0.3"
+tokio-util = { version = "0.7", features = ["io"] }
+async-trait = "0.1"
+rustls-pemfile = "2"
+http-body-util = "0.1"
+webpki-roots = "0.26"
+rustls-native-certs = "0.7"
+argon2 = "0.5"
+ipnet = "2"
+utoipa = { version = "4", features = ["axum_extras", "chrono", "uuid"] }
+utoipa-swagger-ui = { version = "7", features = ["axum"] }
+opentelemetry = { version = "0.23", features = ["trace"] }
+opentelemetry_sdk = { version = "0.23", features = ["rt-tokio", "trace"] }
+opentelemetry-otlp = { version = "0.16", features = ["grpc-tonic", "trace"] }
+tracing-opentelemetry = "0.24"
+tonic = "0.11"
+libc = "0.2"
+bcrypt = "0.15"
+# WS-11 — JSON Schema validation (Draft 2020-12 by default). Used by both
+# agentum-core (catalog `config_schema` parse-time sanity) and agentum-api
+# (config-write validation in the addon PATCH handlers). Promoted to a
+# workspace dep so the version pin lives in one place.
+jsonschema = "0.26"
+# PRE-S2-01 — proc-macro stack pins for the workspace's first proc-macro
+# crate (`agentum-audit-macros`). Versions match what's already resolved
+# transitively in `Cargo.lock`; declaring them here makes the dep edge
+# explicit so a future bump is a single-line change.
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full", "extra-traits"] }
+trybuild = "1.0"
+
+# ── Build/test speed: dev + test profile tuning ───────────────────────────────
+# `[profile.test]` inherits `[profile.dev]`, so tuning dev covers `cargo test`
+# / `cargo nextest run` builds too. The dominant cost of the test cycle here is
+# LINK time across 35 test binaries; full DWARF is the biggest contributor.
+#   • debug = "line-tables-only" keeps file:line backtraces + panic locations
+#     (everything the test/log workflow needs) while dropping local-variable
+#     DWARF — materially faster links + a much smaller `target/` (relevant after
+#     the disk-full incident). Step-debugging locals in lldb is the only thing
+#     lost; flip back to `debug = true` locally if you need that.
+#   • split-debuginfo = "unpacked" is the macOS fast path (debug info stays in
+#     per-object .o files; the linker doesn't fold it into the binary).
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"

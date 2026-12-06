@@ -1,0 +1,15 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: read
+      default_enabled: true
+      risk: low
+    - id: write
+      default_enabled: false
+      risk: high
+      requires: [read]

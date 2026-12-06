@@ -1,0 +1,249 @@
+# Agentum Shield — systemd unit template.
+#
+# This file is a TEMPLATE. `install-shield.sh` substitutes the @…@ tokens
+# at install time and writes the result to /etc/systemd/system/ with
+# 0644 perms, then runs `systemctl daemon-reload && systemctl enable
+# --now agentum-shield`.
+#
+# Template tokens:
+#   @AGENTUM_BINARY@      absolute path to agentum-shield
+#   @AGENTUM_GATEWAY@     central gateway URL (e.g. https://agentum.corp:7071)
+#   @AGENTUM_PROXY_PORT@  legacy explicit-proxy port (default 7070; the data
+#                         plane itself listens on 7073)
+#   @AGENTUM_MCP_PORT@    MCP gateway port (default 7072)
+#
+# Secrets are NOT template tokens: the API key (AGENTUM_API_KEY, read by
+# clap via `env`) and the optional AGENTUM__PROJECT_ID / AGENTUM__WORKSPACE_ID
+# live in /etc/default/agentum-shield (0600, written by install-shield.sh),
+# so they never appear in `ps`, `systemctl show` or the rendered unit.
+#
+# Design notes (kept here so operators editing the rendered unit see the
+# reasoning without having to git-blame the template source):
+#
+# 1. Delegate=yes. Systemd gives this service its own cgroup subtree
+#    at /sys/fs/cgroup/system.slice/agentum-shield.service/. Everything
+#    Shield spawns inherits that subtree; we can move processes into
+#    nested cgroups without permission errors and without fighting
+#    systemd's own cgroup manager. This is the documented contract
+#    for delegating cgroup control in systemd v205+.
+#
+# 2. AmbientCapabilities. Shield needs exactly six caps:
+#       CAP_BPF         load eBPF programs and maps (kernel ≥ 5.8)
+#       CAP_SYS_ADMIN   broader BPF syscall surface + cgroup attach
+#       CAP_NET_ADMIN   netfilter (nft / iptables) table writes
+#       CAP_SYS_PTRACE  pass the ptrace_may_access() gate when reading the
+#                       symlink targets under /proc/<pid>/fd of OTHER
+#                       processes.
+#       CAP_DAC_READ_SEARCH  open the /proc/<pid>/fd directory itself —
+#                       it is mode 0500 owned by the agent's (unprivileged)
+#                       uid, so the cap-restricted uid-0 proxy is denied by
+#                       DAC without it. Read-only bypass (NOT
+#                       CAP_DAC_OVERRIDE, which would also grant write).
+#       CAP_KILL        SIGKILL a process whose exec matched a `block`
+#                       process rule (V.2b). Without it the rule matches,
+#                       the audit event fires, and the process keeps
+#                       running — enforcement silently degrades to observe
+#                       (seen live on EC2: "SIGKILL EPERM — daemon lost
+#                       CAP_KILL"). Only sends signals; grants no other
+#                       authority over the target.
+#    Together CAP_SYS_PTRACE + CAP_DAC_READ_SEARCH let the proxy map an
+#    intercepted socket inode → owning PID → exec identity (R42/R52 agent
+#    attribution). Without BOTH, every cross-uid /proc/<pid>/fd access
+#    fails and ALL audit events land with a nil agent_id. This is
+#    read-only identity attribution — NOT ptrace-attach, code injection,
+#    or process control (those stay out of product scope). The set
+#    already includes the strictly-more-powerful CAP_SYS_ADMIN, so this
+#    does not widen the surface.
+#    Everything else is dropped. NoNewPrivileges=yes locks the set so
+#    neither Shield nor anything it spawns can gain additional caps
+#    via setuid binaries.
+#
+# 3. Sandboxing. ProtectSystem=strict mounts /usr, /boot, /efi, /etc
+#    read-only inside the service's namespace. We explicitly allow
+#    writes to the narrow set of paths Shield needs (CA trust store,
+#    BPF fs, state file dir, /etc/environment for NODE_EXTRA_CA_CERTS).
+#    Everything else read-only → a compromised Shield process cannot
+#    turn into a host takeover.
+#
+# 4. Restart=always with RestartSec=5, and StartLimitIntervalSec=60 +
+#    StartLimitBurst=5 in [Unit] (systemd rejects them in [Service]) —
+#    survives transient failures but doesn't hot-loop if Shield is
+#    hard-broken. journalctl -u agentum-shield has
+#    the full log for recovery.
+
+[Unit]
+Description=Agentum Shield - Device-level AI agent governance
+Documentation=https://github.com/agentum/agentum/blob/main/crates/agentum-shield/README.md
+After=network-online.target
+Wants=network-online.target
+# Block the service from starting if the kernel lacks BPF support —
+# surfaced during preflight but the ConditionKernelVersion check
+# catches it before systemd even spawns us. Minimum kernel 5.10 for
+# Tier 1 (eBPF cgroup/connect4 + bpf_get_socket_cookie stability);
+# Tier 2 (nft/iptables) still works on older kernels, but the unit is
+# sized for the modern default path.
+ConditionKernelVersion=>=5.10
+ConditionPathExists=/sys/fs/cgroup/cgroup.controllers
+# Restart cap: at most 5 starts per 60 s, then the unit enters `failed`.
+# These are [Unit] keys — in [Service] systemd ignores them ("Unknown key")
+# and the daemon would restart every 5 s forever.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# The API key comes from AGENTUM_API_KEY in EnvironmentFile= below (clap
+# reads it via `env`), never from the command line.
+ExecStart=@AGENTUM_BINARY@ shield \
+    --gateway @AGENTUM_GATEWAY@ \
+    --proxy-port @AGENTUM_PROXY_PORT@ \
+    --mcp-port @AGENTUM_MCP_PORT@
+
+# Cleanup is NOT delegated to KillMode — the Rust SIGTERM handler in
+# shield::run_shield performs LIFO rollback of the recorded install-time
+# actions (CA uninstall, cgroup teardown). Give it a generous timeout so
+# rollback completes cleanly on slow disks.
+#
+# R90: the Tier-2 netfilter rules (nft `inet agentum_shield` /
+# iptables AGENTUM_SHIELD) are deliberately NOT removed on stop/restart:
+# a restart / upgrade / crash must fail CLOSED (redirected :443 refused
+# until shield-proxy is back), never let non-root HTTPS go direct. The
+# daemon re-verifies them first thing on start. To switch governance off:
+#   sudo systemctl stop agentum-shield && sudo agentum-shield netfilter uninstall
+# or `install-shield.sh --uninstall`.
+TimeoutStopSec=60
+KillMode=mixed
+KillSignal=SIGTERM
+
+Restart=always
+RestartSec=5
+
+# File-descriptor ceiling for shield-proxy. Default systemd ulimit is
+# 1024; shield-proxy's accept() loop burns through that under mild
+# concurrency (each accepted TLS session holds an fd for the socket +
+# the upstream TLS connection). Hitting EMFILE caused the crash-loop
+# operators were seeing on fresh installs (intercept.log flooded with
+# `accept failed error=Too many open files (os error 24)`).
+#
+# 1 MiB ceiling matches the systemd-recommended default for network
+# services. A fd leak in the Rust accept path is also being chased
+# separately (follow-up task) but this raises the floor high enough
+# that a normally-behaved load can sustain.
+LimitNOFILE=1048576
+
+# ── Cgroup delegation ──────────────────────────────────────────────────
+#
+# Systemd creates /sys/fs/cgroup/system.slice/agentum-shield.service/
+# automatically; Delegate=yes gives us write access. Shield creates
+# child cgroups under that path (the eBPF cgroup/connect4 attach point
+# was historically /sys/fs/cgroup/agentum at root — now migrates to
+# the delegated subtree to honour systemd's cgroup contract).
+Delegate=yes
+
+# ── Capabilities ───────────────────────────────────────────────────────
+#
+# Ambient caps are the only ones non-root children inherit on exec.
+# Keeping the set MINIMAL is the whole point — a bug in Shield cannot
+# escalate beyond these.
+AmbientCapabilities=CAP_BPF CAP_SYS_ADMIN CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_KILL
+CapabilityBoundingSet=CAP_BPF CAP_SYS_ADMIN CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_KILL
+NoNewPrivileges=yes
+
+# Run as root because BPF map creation on most kernels still requires
+# uid=0 even with CAP_BPF (the cgroup attach path uses capable() AT
+# THE SYSCALL LEVEL, which the kernel's audit layer checks against
+# uid=0 before cap bits on several paths). See: kernel.git
+# kernel/bpf/syscall.c `bpf_capable()` — uid=0 is the happy path.
+# Once every target kernel has uid-capable BPF we can drop to
+# User=agentum with these ambient caps.
+# User=agentum
+# Group=agentum
+
+# ── Filesystem hardening ───────────────────────────────────────────────
+#
+# The combination below is roughly equivalent to systemd-analyze
+# security score ≤ 2.0 (low exposure). Writable paths are the
+# explicit set of places Shield needs to modify.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# systemd does not support inline comments: each explanation sits on its
+# own line above the directive it documents.
+# Needs /dev/net/tun in firewall mode.
+PrivateDevices=no
+# Shield writes /proc/sys/net/ipv6/..., not allowed under strict.
+ProtectKernelTunables=no
+# modprobe nf_tables at preflight.
+ProtectKernelModules=no
+ProtectKernelLogs=yes
+# We manage our own (delegated) cgroup.
+ProtectControlGroups=no
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+# aya JIT-compiles BPF.
+MemoryDenyWriteExecute=no
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+
+# Writable paths — everything else on / is read-only.
+# The `-` prefix tells systemd to tolerate missing paths so the same unit
+# works across distros whose CA trust anchors live in different locations
+# (Debian/Ubuntu: /usr/local/share/ca-certificates; RHEL/Fedora:
+# /etc/pki/ca-trust/source/anchors; Arch: /etc/ca-certificates/trust-source/anchors).
+# Without `-`, systemd 246+ refuses to start with 226/NAMESPACE when a
+# target directory is absent.
+ReadWritePaths=/var/lib/agentum
+# The gateway child process (spawned by intercept.sh) writes to
+# policies/cedar and certs subtrees under its working directory. With
+# the installed layout, $ROOT_DIR for intercept.sh is /usr/local/share/agentum,
+# so the gateway needs write access there — ProtectSystem=strict would
+# otherwise mount it read-only.
+ReadWritePaths=/usr/local/share/agentum
+ReadWritePaths=/sys/fs/cgroup
+ReadWritePaths=/sys/fs/bpf
+ReadWritePaths=-/etc/environment
+ReadWritePaths=-/etc/ca-certificates/trust-source/anchors
+ReadWritePaths=-/usr/local/share/ca-certificates
+ReadWritePaths=-/etc/pki/ca-trust/source/anchors
+# RHEL/Fedora/Amazon-Linux: `update-ca-trust extract` writes the rebuilt
+# bundle under /etc/pki/ca-trust/extracted/ (p11-kit), not just the anchors
+# dir. Granting only .../source/anchors lets the cert be copied but the
+# extract step fails EROFS ("Unknown error 30") under ProtectSystem=strict,
+# so the system store never picks up the Agentum CA. Grant the whole
+# /etc/pki/ca-trust subtree (still `-` for absence on non-RHEL hosts).
+ReadWritePaths=-/etc/pki/ca-trust
+# Debian/Ubuntu: `update-ca-certificates` rewrites the extracted bundle and
+# symlink farm under /etc/ssl/certs. Same EROFS risk under strict if absent.
+ReadWritePaths=-/etc/ssl/certs
+
+# ── Environment ────────────────────────────────────────────────────────
+# HOME must be set explicitly: systemd services don't inherit one, and
+# `home_dir()` in Rust returns None without $HOME. ca.rs writes the
+# fetched gateway CA to $HOME/.agentum/, so we point HOME at a path
+# inside our ReadWritePaths. /var/lib/agentum is already writable (see
+# ReadWritePaths below) and survives restarts.
+Environment=HOME=/var/lib/agentum
+
+# Secrets: AGENTUM_API_KEY (enrollment/API key), AGENTUM_KEK_PASSPHRASE,
+# optional AGENTUM__PROJECT_ID / AGENTUM__WORKSPACE_ID, plus anything the
+# supervised intercept.sh child needs. Loaded from a 0600 file on disk
+# (not Environment= / ExecStart= in this unit) so the values never appear
+# in `ps`, `systemctl show` or journal metadata. install-shield.sh writes
+# it. The `-` prefix tolerates absence, but without AGENTUM_API_KEY the
+# daemon exits with a clap "missing --api-key" error.
+EnvironmentFile=-/etc/default/agentum-shield
+
+# ── Logging ────────────────────────────────────────────────────────────
+# F8: include agentum_shield_proxy so operators see per-flow MITM lines
+# (sni/host/upstream/bytes) at default log level. Without this, shield-proxy
+# was silent except for its one-line startup message under the systemd unit.
+Environment=RUST_LOG=agentum_shield=info,agentum_shield_proxy=info
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=agentum-shield
+
+[Install]
+WantedBy=multi-user.target

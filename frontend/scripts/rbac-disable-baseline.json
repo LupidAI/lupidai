@@ -1,0 +1,4 @@
+{
+  "count": 34,
+  "note": "ENT-4 raw RBAC-disable ratchet — prefer <ActionGate>; drive to 0 then enforce"
+}

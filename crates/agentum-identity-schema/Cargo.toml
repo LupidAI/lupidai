@@ -1,0 +1,19 @@
+[package]
+name = "agentum-identity-schema"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# S1-12a — explicit bin entry so workspace-wide `autobins = false` or
+# a future Cargo edition change cannot silently drop the parity binary.
+[[bin]]
+name = "validate-cli"
+path = "src/bin/validate-cli.rs"
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+serde_yaml = { workspace = true }
+thiserror = { workspace = true }
+regex = { workspace = true }

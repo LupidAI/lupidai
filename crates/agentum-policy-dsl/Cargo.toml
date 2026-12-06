@@ -1,0 +1,18 @@
+[package]
+name = "agentum-policy-dsl"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+# R23: the action vocabulary and the fact model the `tool` / `program` rules
+# and their fact conditions are checked against. A leaf crate (serde only),
+# so this compiler stays free of cedar and of every plane's dependencies.
+agentum-policy-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+cedar-policy = { workspace = true }

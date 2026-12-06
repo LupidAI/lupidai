@@ -1,0 +1,48 @@
+[package]
+name = "agentum-mcp"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-core   = { path = "../agentum-core" }
+agentum-authn  = { path = "../agentum-authn" }
+agentum-authz  = { path = "../agentum-authz" }
+agentum-audit  = { path = "../agentum-audit" }
+agentum-identity = { path = "../agentum-identity" }
+agentum-vault    = { path = "../agentum-vault" }
+# M.1 — MCP DLP + Gate-3 + tool-call observability. The `mcp_mitm`
+# adapter module translates MCP tool-call events into the trait
+# surface body_filter helpers consume. The local-ca + llm-domains
+# path deps are transitive-only (stubbed — MCP is not an MITM path),
+# but the `MitmContext` trait requires them to type-check.
+agentum-mitm-core = { path = "../agentum-mitm-core" }
+agentum-local-ca  = { path = "../agentum-local-ca" }
+agentum-llm-domains = { path = "../agentum-llm-domains" }
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+# R23: context v3, tool descriptors and the MCP directory.
+agentum-policy-model = { workspace = true }
+once_cell      = { workspace = true }
+tokio          = { workspace = true }
+axum           = { workspace = true }
+dashmap        = { workspace = true }
+papaya         = { workspace = true }
+serde          = { workspace = true }
+serde_json     = { workspace = true }
+futures        = { workspace = true }
+reqwest        = { workspace = true }
+tracing        = { workspace = true }
+uuid           = { workspace = true }
+chrono         = { workspace = true }
+sqlx           = { workspace = true }
+metrics        = { workspace = true }
+moka           = { workspace = true }
+ahash          = { workspace = true }
+anyhow         = { workspace = true }
+thiserror      = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+sqlx = { workspace = true }
+wiremock = "0.6"
+async-trait = { workspace = true }

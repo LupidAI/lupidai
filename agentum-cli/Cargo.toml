@@ -1,0 +1,70 @@
+[package]
+name = "agentum-cli"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[[bin]]
+name = "agentum"
+path = "src/main.rs"
+
+# `lupid` is the product brand and the canonical command name in the docs/UI
+# (e.g. `lupid revision push`, `lupid schema push`). It is an alias built from
+# the same entrypoint as `agentum`; both dispatch identically. The program name
+# shown in `--help`/usage is resolved at runtime from argv[0] (see main.rs).
+[[bin]]
+name = "lupid"
+path = "src/main.rs"
+
+[dependencies]
+agentum-core = { path = "../crates/agentum-core" }
+agentum-sdk = { path = "../crates/agentum-sdk" }
+agentum-api = { path = "../crates/agentum-api" }
+agentum-gateway = { path = "../crates/agentum-gateway" }
+agentum-mcp     = { path = "../crates/agentum-mcp" }
+agentum-authn = { path = "../crates/agentum-authn" }
+agentum-authz = { path = "../crates/agentum-authz" }
+agentum-identity = { path = "../crates/agentum-identity" }
+agentum-identity-schema = { path = "../crates/agentum-identity-schema" }
+agentum-manifest = { path = "../crates/agentum-manifest" }
+agentum-revisions = { path = "../crates/agentum-revisions" }
+agentum-audit = { path = "../crates/agentum-audit" }
+agentum-vault = { path = "../crates/agentum-vault" }
+agentum-dlp = { path = "../crates/agentum-dlp" }
+tokio = { workspace = true }
+clap = { workspace = true }
+clap_complete = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+sqlx = { workspace = true }
+sha2 = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+ed25519-dalek = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+dashmap = { workspace = true }
+ahash = { workspace = true }
+moka  = { workspace = true }
+axum = { workspace = true }
+reqwest = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tonic = { workspace = true }
+
+tabled  = "0.15"
+colored = "2"
+toml    = "0.8"
+dirs    = "5"
+
+[dev-dependencies]
+tempfile = "3"
+wiremock = "0.6"

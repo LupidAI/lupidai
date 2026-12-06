@@ -1,0 +1,51 @@
+-- Migration 080: Per-tenant feature/limit overrides for tier gating.
+--
+-- Extends `tenant_settings` (migration 040) with a single JSONB column that
+-- overlays on top of `tenants.tier`'s capability matrix
+-- (see `crates/agentum-core/src/tier_limits.rs::limits_for_tier`).
+--
+-- # Why JSONB instead of column-per-feature
+--
+-- A column-per-feature schema would force a migration every time a new
+-- gate ships. JSONB lets the override surface evolve without DDL, and the
+-- same shape SuperAdmin sets manually today is what a billing webhook
+-- (Stripe/Paddle/etc.) will write when monetization ships — no rework.
+--
+-- # Override JSON shape (every key optional)
+--
+-- ```json
+-- {
+--   "max_agents": 100,                    -- numeric override (raises or lowers tier default)
+--   "max_operators": null,                -- null = unlimited
+--   "max_api_keys": 200,
+--   "max_mcp_servers": 25,
+--   "audit_retention_days": 730,
+--   "allow_scoped_admin_keys": true,      -- boolean override
+--   "allow_siem_export": true,
+--   "allow_idp_integration": true,
+--   "allow_policy_proposals": true,
+--   "allow_policy_bundles": true,
+--   "allow_compliance_profiles": true
+-- }
+-- ```
+--
+-- Unknown keys are ignored at the application layer (forward compat).
+--
+-- # Resolution order
+--
+--   1. `tenants.tier` → defaults from `limits_for_tier(tier)` in core.
+--   2. `tenant_settings.feature_overrides` → JSON overlay (this column).
+--   3. `AgentumConfig.quota_enforcement_mode` (Advisory|Strict) — global, not per-tenant.
+--
+-- # Idempotency
+--
+-- `ADD COLUMN IF NOT EXISTS` makes this safe to re-run. NULL default is
+-- equivalent to "no overrides" — every existing tenant keeps their tier
+-- defaults unchanged after this migration applies.
+ALTER TABLE tenant_settings
+    ADD COLUMN IF NOT EXISTS feature_overrides JSONB;
+
+-- Document the column so DB-level tooling (psql `\d+`, Datagrip, etc.)
+-- shows the override shape without grepping the codebase.
+COMMENT ON COLUMN tenant_settings.feature_overrides IS
+    'Optional JSON overlay on tenants.tier defaults. Keys: max_agents, max_operators, max_api_keys, max_mcp_servers, audit_retention_days (numeric, null=unlimited), allow_scoped_admin_keys, allow_siem_export, allow_idp_integration, allow_policy_proposals, allow_policy_bundles, allow_compliance_profiles (boolean). Unknown keys ignored. NULL = no overrides.';

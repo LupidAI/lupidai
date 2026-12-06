@@ -1,0 +1,10 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: per_subagent
+    sub_agents: [bot_agent, ticket_agent]
+  entity_types:
+    - name: Subagent

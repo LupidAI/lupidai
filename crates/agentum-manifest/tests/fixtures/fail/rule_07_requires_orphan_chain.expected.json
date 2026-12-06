@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityRequiresOrphan",
+    "severity": "Error",
+    "path": "/spec/capabilities/1/requires/1"
+  }
+]

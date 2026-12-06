@@ -1,0 +1,12 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  approval:
+    rules:
+      - id: r_bad
+        diff_change: not_a_real_change
+        require: [security_lead]

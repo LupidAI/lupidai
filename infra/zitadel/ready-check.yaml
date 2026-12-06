@@ -1,0 +1,5 @@
+# Minimal config for the `zitadel ready` health probe.
+# Tells the probe to connect via HTTP (not HTTPS) to localhost:8080.
+ExternalSecure: false
+ExternalPort: 8080
+ExternalDomain: localhost

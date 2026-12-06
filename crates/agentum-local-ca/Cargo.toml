@@ -1,0 +1,27 @@
+[package]
+name = "agentum-local-ca"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# Local MITM CA — shared between the cloud `agentum-gateway` and the endpoint
+# `agentum-shield-proxy`. Issues per-host TLS leaf certs on demand and caches
+# them to avoid the ~2–8 ms ECDSA keygen on every CONNECT tunnel.
+#
+# Extracted in sprint P.1a from `agentum-gateway/src/local_ca.rs` so the
+# endpoint data plane can do opt-in MITM without pulling in the whole
+# gateway tree (JWT verifier, agent registry, Cedar policy engine, etc.).
+#
+# Behaviour is byte-for-byte identical to the original module: same CA
+# params (DN, key usages), same leaf-cert extensions (SAN, EKU, AKI),
+# same on-disk format (`ca.crt` + `ca.key` in PEM), same cache semantics.
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+rcgen = { workspace = true }
+dashmap = { workspace = true }
+ahash = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

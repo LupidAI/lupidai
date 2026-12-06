@@ -1,0 +1,48 @@
+[package]
+name = "agentum-tls-probe-resolver"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# P.2a.1 — libssl symbol resolver.
+#
+# Pure-Rust userspace library. Given a Linux pid (or a libssl path for
+# tests/fixtures), walks `/proc/<pid>/maps` to find the loaded libssl,
+# parses its ELF dynamic symbol table, and returns file offsets for
+# `SSL_write` / `SSL_read` / `SSL_write_ex` / `SSL_read_ex` suitable
+# for `UProbe::attach(fn_name=None, offset=<resolved>, target=<path>, pid=<pid>)`.
+#
+# This crate ships the symbol-resolution half of the P.2a uprobe chain.
+# The BPF program + userspace attach/load wiring arrive in P.2a.2+.
+
+[dependencies]
+# ELF parsing. Already transitively in tree at 0.36.7 (via aya) and
+# 0.37.3 (via aya-obj) — see Cargo.lock. We pin 0.36 here for the
+# feature set we need (`read_core` + `elf` for symbol-table iteration).
+# No workspace entry added: this is the only direct consumer today.
+object = { version = "0.36", default-features = false, features = ["read_core", "elf", "std"] }
+thiserror = { workspace = true }
+# P.2b.1 — rustls symtab resolver. Demangles Rust monomorphized symbol
+# names ("_RNv..." v0-scheme + legacy "_ZN..." scheme) back to their
+# source-level paths so we can substring-match on
+# `CommonState::buffer_plaintext`. 0.1 is stable and ~40 LOC of API.
+rustc-demangle = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+# P.2b.4 — pull rustls into the test-binary link graph so the resolver's
+# integration tests can resolve `CommonState::buffer_plaintext` out of
+# `/proc/self/exe` without needing a pre-built fixture binary. `rustls`
+# is a workspace dep; adding it to dev-deps here is free (no new
+# transitive crate downloads). Explicit `ring` feature because rustls
+# 0.23 refuses to construct `ClientConfig` without a CryptoProvider.
+rustls = { workspace = true, features = ["ring"] }
+# Force rustls to actually be referenced at link time. A top-level
+# dev-dep that isn't touched in any test file gets dead-code-eliminated
+# by LTO. This keeps the CommonState monomorphizations in.
+tokio-rustls = { workspace = true }
+criterion = "0.5"
+
+[[bench]]
+name = "rustls_resolver"
+harness = false

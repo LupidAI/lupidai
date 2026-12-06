@@ -1,0 +1,28 @@
+target/
+frontend/node_modules/
+frontend/.next/
+.git/
+.env
+*.log
+nohup.out
+data/
+
+# ── Exclude files not needed by the Rust Dockerfile ──
+# Claude Code worktrees / config
+.claude/
+
+# SDK, docs, prototype images (not part of the Rust build)
+sdk/
+docs/
+playwright/
+.playwright-mcp/
+*.png
+*.md
+!README.md
+
+# scripts/verify-evidence-pack.py is embedded via include_str! in compliance.rs
+# so the scripts/ directory must stay in the build context.
+infra/
+
+# large local index cache — never needed in the image, corrupts on disk-full
+.gitnexus/

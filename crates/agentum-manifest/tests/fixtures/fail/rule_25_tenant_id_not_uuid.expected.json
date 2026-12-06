@@ -1,0 +1,7 @@
+[
+  {
+    "code": "TenantIdNotUuid",
+    "severity": "Error",
+    "path": "/metadata/tenant_id"
+  }
+]

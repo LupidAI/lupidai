@@ -1,0 +1,7 @@
+[
+  {
+    "code": "EntityTypeNameDuplicate",
+    "severity": "Error",
+    "path": "/spec/entity_types/1/name"
+  }
+]

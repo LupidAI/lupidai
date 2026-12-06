@@ -1,0 +1,48 @@
+{
+  "agent_id": "agent-golden",
+  "user_role_field": "team_role",
+  "rules": [
+    { "kind": "http", "permit": true, "method": "GET", "host": "API.Example.com" },
+    { "kind": "http", "permit": true, "method": "POST", "host": "api.example.com", "path_like": "/orders/*" },
+    { "kind": "http", "permit": false, "method": "DELETE", "host": "*" },
+    { "kind": "http", "permit": true, "method": "*", "host": "files.example.com", "path_like": "/public/*",
+      "when_user": { "kind": "email_like", "pattern": "*@example.com" } },
+    { "kind": "http", "permit": true, "method": "PUT", "host": "api.example.com",
+      "when_user": { "kind": "attribute_equals", "key": "role", "value": "admin" } },
+    { "kind": "http", "permit": true, "method": "PATCH", "host": "api.example.com",
+      "when_user": { "kind": "trust_equals", "trust": "verified" } },
+    { "kind": "http", "permit": false, "method": "POST", "host": "pay.example.com",
+      "when_context": { "kind": "field_greater_than", "field": "amount", "value": 10000 } },
+    { "kind": "http", "permit": true, "method": "POST", "host": "claims.example.com",
+      "when_context": { "kind": "field_equals", "field": "claim_type", "value": "life" } },
+    { "kind": "http", "permit": false, "method": "POST", "host": "ship.example.com",
+      "when_context": { "kind": "field_not_equals", "field": "region", "value": "domestic" } },
+    { "kind": "http", "permit": true, "method": "POST", "host": "ledger.example.com", "path_like": "/adjust/*",
+      "when_user": { "kind": "trust_equals", "trust": "trusted" },
+      "when_context": { "kind": "field_less_than", "field": "delta", "value": -500 } },
+    { "kind": "http", "permit": false, "method": "POST", "host": "wire.example.com",
+      "require_approval": true },
+    { "kind": "http", "permit": false, "method": "DELETE", "host": "api.example.com", "path_like": "/users/*",
+      "require_approval": true, "approval_config": { "required_approvals": 2, "timeout_seconds": 300 } },
+    { "kind": "mcp_tool", "permit": true, "server": "jira", "tool": "create_issue" },
+    { "kind": "mcp_tool", "permit": false, "tool": "nuke_production" },
+    { "kind": "mcp_tool", "permit": true, "server": "github", "tool": "*" },
+    { "kind": "mcp_tool", "permit": true, "tool": "send",
+      "when_user": { "kind": "trust_equals", "trust": "service" } },
+    { "kind": "mcp_tool", "permit": false, "server": "bank", "tool": "transfer_funds",
+      "require_approval": true, "approval_config": { "timeout_seconds": 120 } },
+    { "kind": "all_actions", "permit": true,
+      "when_user": { "kind": "attribute_equals", "key": "role", "value": "root" } },
+    { "kind": "all_actions", "permit": false,
+      "when_context": { "kind": "field_greater_than", "field": "risk", "value": 90 } },
+    { "kind": "all_actions", "permit": false, "require_approval": true,
+      "approval_config": { "required_approvals": 3 } }
+  ],
+  "roles": {
+    "admin": { "allow": "*" },
+    "support": {
+      "allow": ["http.GET:api.example.com/tickets/*", "mcp.tool.call:jira::create_issue", "mcp.tool.call:search"],
+      "deny": ["http.*:billing.example.com", "http.DELETE:api.example.com/tickets/*"]
+    }
+  }
+}

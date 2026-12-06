@@ -1,0 +1,7 @@
+[
+  {
+    "code": "ToolNameDuplicateUnshared",
+    "severity": "Error",
+    "path": "/spec/capabilities/1/tools/0"
+  }
+]

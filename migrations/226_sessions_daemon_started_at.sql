@@ -1,0 +1,19 @@
+-- Migration 226 (N29) — heartbeat epoch marker on `sessions`.
+--
+-- WHY
+-- ---
+-- `POST /api/v1/launcher/sessions/:id/heartbeat` enforces a strictly
+-- monotonic `seq` per session (`routes/launcher.rs`, "stale heartbeat seq").
+-- A daemon restart resets its in-memory counter to 1, so the first beat after
+-- a restart is rejected with `409 stale heartbeat seq: received 1 but current
+-- is 1` and the device never shows as alive again until the session is
+-- re-issued. The daemon now sends an optional `daemon_started_at` (RFC 3339)
+-- in the heartbeat body; the API persists the last-seen marker here and treats
+-- a NEWER marker + non-monotonic seq as a legitimate epoch reset (accepted),
+-- while an equal-or-older marker keeps the replay rejection.
+--
+-- Nullable TEXT (RFC 3339), matching the existing `heartbeat_at` / `started_at`
+-- text-timestamp convention on this table. No default, no backfill: a NULL
+-- marker means "no epoch ever asserted" and the first asserted marker is
+-- accepted as a reset.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS daemon_started_at TEXT;

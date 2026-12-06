@@ -1,0 +1,100 @@
+# Sprint 3.2 — TLS overlay for `docker-compose.yml`.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.tls.yml up -d
+#
+# This file is a TEMPLATE — placeholder cert paths below assume a populated
+# `./certs/tls/` directory on the host. See docs/operations/production-hardening.md
+# for the full "generate CA + server certs + distribute" walkthrough.
+#
+# Layout expected at the host-side `./certs/tls/`:
+#   ca.pem                ca.key        root CA (keep ca.key offline)
+#   postgres.pem          postgres.key  cert+key for `postgres` CN
+#   clickhouse.pem        clickhouse.key
+#   redis.pem             redis.key
+#   scylla.pem            scylla.key
+#
+# The `agentum` service itself does NOT need a server cert here — it listens on
+# localhost-published HTTP and fronts TLS at the ingress layer (ALB/nginx).
+
+version: "3.9"
+
+services:
+  # ── PostgreSQL → sslmode=verify-ca ────────────────────────────────────────
+  postgres:
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/certs/postgres.pem
+      - -c
+      - ssl_key_file=/etc/postgresql/certs/postgres.key
+      - -c
+      - ssl_ca_file=/etc/postgresql/certs/ca.pem
+    volumes:
+      - ./certs/tls:/etc/postgresql/certs:ro
+
+  # ── ClickHouse → HTTPS on 8443 ────────────────────────────────────────────
+  # ClickHouse reads TLS config from /etc/clickhouse-server/config.d/*.xml.
+  # The file below should enable <https_port>8443</https_port> + point at the
+  # mounted certs. Sample at docs/operations/production-hardening.md.
+  clickhouse:
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./certs/tls:/etc/clickhouse-server/certs:ro
+      - ./infra/clickhouse-tls.xml:/etc/clickhouse-server/config.d/tls.xml:ro
+
+  # ── Redis → TLS on 6380 ───────────────────────────────────────────────────
+  redis:
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+      --port 0
+      --tls-port 6380
+      --tls-cert-file /etc/redis/certs/redis.pem
+      --tls-key-file /etc/redis/certs/redis.key
+      --tls-ca-cert-file /etc/redis/certs/ca.pem
+      --tls-auth-clients yes
+    ports:
+      - "127.0.0.1:6380:6380"
+    volumes:
+      - ./certs/tls:/etc/redis/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --tls --cert /etc/redis/certs/redis.pem --key /etc/redis/certs/redis.key --cacert /etc/redis/certs/ca.pem ping"]
+
+  # ── ScyllaDB → client-to-node encryption on 9142 ──────────────────────────
+  # Scylla enables TLS via the `client_encryption_options` block in scylla.yaml.
+  # We mount a template at /etc/scylla/scylla.yaml.tls and a launcher that
+  # merges it in; in production you'd bake this into a derived image instead.
+  scylla:
+    ports:
+      - "127.0.0.1:9142:9142"
+    volumes:
+      - ./certs/tls:/etc/scylla/certs:ro
+      - ./infra/scylla-tls.yaml:/etc/scylla/scylla.yaml:ro
+
+  # ── Agentum main process ─────────────────────────────────────────────────
+  # Tells the binaries where to verify TLS upstream. Connection URLs in the
+  # compose file should be switched to the TLS variants (rediss://, :8443, etc.).
+  agentum:
+    environment:
+      # Postgres
+      AGENTUM__DATABASE_URL: "postgres://agentum:agentum_secret@postgres:5432/agentum?sslmode=verify-ca&sslrootcert=/app/certs/tls/ca.pem"
+      AGENTUM__POSTGRES_URL: "postgres://agentum:agentum_secret@postgres:5432/agentum?sslmode=verify-ca&sslrootcert=/app/certs/tls/ca.pem"
+      # ClickHouse
+      AGENTUM__CLICKHOUSE_URL: "https://agentum:agentum_secret@clickhouse:8443"
+      # Redis (rediss:// scheme selects TLS in the fred crate)
+      AGENTUM__REDIS_URL: "rediss://redis:6380"
+      # ScyllaDB — the TLS-enabled port uses the same scylla_nodes field; the
+      # client is configured separately via code (see production-hardening.md).
+      AGENTUM__SCYLLA_NODES: "scylla:9142"
+      # Shared CA bundle path for any reqwest/rustls-based clients.
+      SSL_CERT_FILE: /app/certs/tls/ca.pem
+      REQUESTS_CA_BUNDLE: /app/certs/tls/ca.pem
+    volumes:
+      - ./certs/tls:/app/certs/tls:ro

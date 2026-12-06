@@ -1,0 +1,35 @@
+{
+  "name": "agentum/sdk",
+  "description": "PHP SDK for the Agentum Agentic IAM platform",
+  "type": "library",
+  "license": "Apache-2.0",
+  "keywords": ["agentum", "agentic", "iam", "sdk"],
+  "require": {
+    "php": ">=8.1",
+    "psr/http-client": "^1.0",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^1.1 || ^2.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.0",
+    "guzzlehttp/guzzle": "^7.0"
+  },
+  "suggest": {
+    "guzzlehttp/guzzle": "Default PSR-18 HTTP client (^7.0)",
+    "nyholm/psr7": "Lightweight PSR-7/PSR-17 factory (^1.0)"
+  },
+  "autoload": {
+    "psr-4": {
+      "Agentum\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Agentum\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "sort-packages": true
+  },
+  "minimum-stability": "stable"
+}

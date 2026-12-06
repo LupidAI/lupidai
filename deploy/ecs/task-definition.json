@@ -1,0 +1,141 @@
+{
+  "family": "agentum",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "2048",
+  "memory": "4096",
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/agentum-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/agentum-ecs-task-role",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "containerDefinitions": [
+    {
+      "name": "agentum",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/agentum:0.1.0",
+      "essential": true,
+      "portMappings": [
+        {
+          "name": "api",
+          "containerPort": 7071,
+          "hostPort": 7071,
+          "protocol": "tcp",
+          "appProtocol": "http"
+        },
+        {
+          "name": "mcp-gateway",
+          "containerPort": 7072,
+          "hostPort": 7072,
+          "protocol": "tcp",
+          "appProtocol": "http"
+        },
+        {
+          "name": "https-mitm",
+          "containerPort": 7070,
+          "hostPort": 7070,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        { "name": "AGENTUM__API_PORT", "value": "7071" },
+        { "name": "AGENTUM__GATEWAY_PORT", "value": "7070" },
+        { "name": "AGENTUM__MCP_GATEWAY_PORT", "value": "7072" },
+        { "name": "AGENTUM__GATEWAY_MODE", "value": "enforce" },
+        { "name": "AGENTUM_BIND_HOST", "value": "0.0.0.0" },
+        { "name": "AGENTUM__POLICIES_DIR", "value": "/app/policies/cedar" },
+        { "name": "AGENTUM__CERTS_DIR", "value": "/app/certs" },
+        { "name": "AGENTUM__CLICKHOUSE_DATABASE", "value": "agentum" },
+        { "name": "AGENTUM__SCYLLA_KEYSPACE", "value": "agentum" },
+        { "name": "AGENTUM__HITL_TIMEOUT_SECONDS", "value": "300" },
+        { "name": "AGENTUM__ACCESS_REVIEW_DAYS", "value": "90" },
+        { "name": "AGENTUM__LOG_LEVEL", "value": "info" },
+        { "name": "RUST_LOG", "value": "agentum=info,tower_http=info" }
+      ],
+      "secrets": [
+        {
+          "name": "AGENTUM__DATABASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/database-url"
+        },
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/database-url"
+        },
+        {
+          "name": "AGENTUM__CLICKHOUSE_URL",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/clickhouse-url"
+        },
+        {
+          "name": "AGENTUM__REDIS_URL",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/redis-url"
+        },
+        {
+          "name": "AGENTUM__SCYLLA_NODES",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/scylla-nodes"
+        },
+        {
+          "name": "AGENTUM__ENCRYPTION_KEY_HEX",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/encryption-key-hex"
+        },
+        {
+          "name": "AGENTUM__CAPABILITY_SECRET_HEX",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/capability-secret-hex"
+        },
+        {
+          "name": "AGENTUM__OPERATOR_SECRET_HEX",
+          "valueFrom": "arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:agentum/operator-secret-hex"
+        }
+      ],
+      "mountPoints": [
+        {
+          "sourceVolume": "policies",
+          "containerPath": "/app/policies",
+          "readOnly": false
+        },
+        {
+          "sourceVolume": "certs",
+          "containerPath": "/app/certs",
+          "readOnly": false
+        }
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -sf http://localhost:7071/health || exit 1"],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 30
+      },
+      "stopTimeout": 30,
+      "ulimits": [
+        { "name": "nofile", "softLimit": 65536, "hardLimit": 65536 }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/agentum",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "agentum",
+          "awslogs-create-group": "true"
+        }
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "name": "policies",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "<EFS_FILE_SYSTEM_ID>",
+        "rootDirectory": "/agentum/policies",
+        "transitEncryption": "ENABLED"
+      }
+    },
+    {
+      "name": "certs",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "<EFS_FILE_SYSTEM_ID>",
+        "rootDirectory": "/agentum/certs",
+        "transitEncryption": "ENABLED"
+      }
+    }
+  ]
+}

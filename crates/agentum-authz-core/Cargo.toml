@@ -1,0 +1,37 @@
+[package]
+name = "agentum-authz-core"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# ENG-4 — the sqlx-free Cedar primitives extracted from `agentum-authz`:
+# the `@advice` parser + load-time validator, the categorical `DenyCode`
+# enum, the posture-aware `declared_tools` fence, and the shared Cedar
+# `build_entities` projection. Deliberately depends only on `agentum-core`
+# (for `AgentumError` / the `Agent` model) and `cedar-policy` — NO `sqlx`,
+# NO Postgres-backed policy store. Engine binaries (PDP / shield) link this
+# instead of `agentum-authz` so they don't pull the platform's DB stack.
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+# R23 — the neutral policy model: the action vocabulary (the ancestor graph
+# `entities` builds), the fact model and the generated Cedar schema
+# (`schema` validates policies against it). A leaf crate (serde only).
+agentum-policy-model = { workspace = true }
+cedar-policy = { workspace = true }
+# R23 — only for `miette::Diagnostic::labels()`: the source span of a Cedar
+# parse or validation error, from which line and column are computed. The
+# same major version cedar-policy itself depends on (already in the lock).
+miette = "7"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+metrics = { workspace = true }
+ahash = { workspace = true }
+
+[dev-dependencies]
+# R23 Verification 5: schema validation cost.
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "schema"
+harness = false

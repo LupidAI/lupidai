@@ -1,0 +1,150 @@
+Lupid
+Copyright 2026 Nikhil Gopal S, Akash Sebastian, Vishnu Kannan
+
+Lupid is an Agentic Identity and Access Management (IAM) and governance platform
+for AI agents: cryptographic agent identity, Cedar-policy enforcement at the
+network boundary, human-in-the-loop approval, capability toggles, PII masking,
+and audit. Much of this source tree -- the Rust crates, the CLI, and the
+configuration files -- still uses the project's original name, "Agentum". The
+two names refer to the same product.
+
+This product is licensed under the Apache License, Version 2.0. A complete and
+unmodified copy of the License is distributed with this product in the file
+LICENSE, and is also available at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+This product includes third-party software. The notices in this file are those a
+redistributor is required to reproduce, together with the third-party components
+whose licences carry obligations beyond simple attribution. This file is NOT a
+complete dependency list -- see "Complete third-party inventory" below.
+
+
+================================================================================
+Complete third-party inventory
+================================================================================
+
+This project deliberately does not maintain a hand-curated dependency list.
+Earlier revisions of this file did, and it was both incomplete (22 components
+listed against several hundred actual dependencies) and factually wrong in two
+attributions. The authoritative inventory is generated from the committed
+lockfiles:
+
+  Rust workspace (Cargo.lock):
+
+      cargo license --avoid-dev-deps --avoid-build-deps
+
+  npm trees (package-lock.json) -- run in each of frontend/, sdk/typescript/
+  and sdk/react/, after `npm ci`:
+
+      npm ls --omit=dev --all           # resolved production dependency tree
+      npx license-checker --production  # per-package licence census
+
+Counts measured at the initial commit of this repository:
+
+  * 698 third-party Rust crate versions in the workspace production dependency
+    closure, excluding dev-dependencies and build-dependencies. The command
+    above reports 736 entries in total; 38 of those are this project's own
+    workspace members, which are covered by the Apache-2.0 grant in LICENSE.
+
+  * 947 production npm package entries in frontend/package-lock.json, counting
+    entries not marked "dev" and excluding platform-specific "optional"
+    packages (974 if optional packages are included).
+
+  * The SDKs carry almost no third-party runtime dependencies: sdk/typescript
+    resolves 4 non-dev packages and sdk/react resolves 0 (React and React DOM
+    are peer dependencies). Their large lockfiles are build and test tooling,
+    which is not redistributed.
+
+These counts move with every dependency update. The commands above are
+authoritative; the numbers are a point-in-time reference, not a guarantee.
+
+
+================================================================================
+Components with obligations beyond attribution
+================================================================================
+
+Mozilla Public License 2.0 -- 7 Rust crates
+-------------------------------------------
+The following crates are licensed under the MPL-2.0, a file-level copyleft
+licence. If you modify these files and distribute them, you must make the
+modified files available under the MPL-2.0. Using them unmodified as libraries
+imposes no obligation on this project's own Apache-2.0 licensed source.
+
+    webauthn-rs             0.5.5   https://github.com/kanidm/webauthn-rs
+    webauthn-rs-core        0.5.5   https://github.com/kanidm/webauthn-rs
+    webauthn-rs-proto       0.5.5   https://github.com/kanidm/webauthn-rs
+    webauthn-attestation-ca 0.5.5   https://github.com/kanidm/webauthn-rs
+    base64urlsafedata       0.5.5   https://github.com/kanidm/webauthn-rs
+    colored                 2.2.0   https://github.com/mackwic/colored
+    option-ext              0.2.0   https://github.com/soc/option-ext
+
+The MPL-2.0 text is available at https://mozilla.org/MPL/2.0/
+
+Disjunctive licences -- this project's elections
+------------------------------------------------
+Where a dependency is offered under a choice of licences, this project elects
+Apache-2.0. Three of those choices are worth recording explicitly, because the
+alternatives are copyleft or otherwise more restrictive:
+
+    self_cell 0.10.3      offered as "Apache-2.0 OR GPL-2.0"
+                          -> Apache-2.0 elected; GPL-2.0 is NOT elected.
+
+    r-efi 5.3.0, 6.0.0    offered as "Apache-2.0 OR LGPL-2.1-or-later OR MIT"
+                          -> Apache-2.0 elected; LGPL-2.1-or-later is NOT
+                             elected.
+
+    dompurify (npm)       offered as "Apache-2.0 OR MPL-2.0"
+                          -> Apache-2.0 elected.
+
+These elections bind this project's distribution only. A downstream
+redistributor is free to make different elections.
+
+Conjunctive licences -- multiple licences apply at once
+------------------------------------------------------
+    ring 0.17.14 -- declared licence expression "Apache-2.0 AND ISC".
+        Both licences apply simultaneously; this is not a choice. ring also
+        distributes BoringSSL-derived code under its own separate licence
+        files (LICENSE-BoringSSL, an OpenSSL/SSLeay-style licence, and
+        LICENSE-other-bits). Copyright Brian Smith and the ring and BoringSSL
+        authors. https://github.com/briansmith/ring
+
+    aws-lc-rs, aws-lc-sys -- conjunctive expressions combining
+        (Apache-2.0 OR ISC OR MIT), (Apache-2.0 OR ISC OR MIT-0),
+        (Apache-2.0 OR ISC), Apache-2.0, BSD-3-Clause, ISC and MIT.
+        Retain all applicable licence texts when redistributing binaries.
+
+    webpki-roots -- CDLA-Permissive-2.0. This crate embeds the Mozilla CA
+        root certificate store; the licence covers that data set.
+
+Fonts -- SIL Open Font License 1.1
+----------------------------------
+    frontend/public/fonts/SpaceGrotesk.woff2 -- Space Grotesk
+    Copyright 2020 The Space Grotesk Project Authors
+    (https://github.com/floriankarsten/space-grotesk)
+    Licensed under the SIL Open Font License, Version 1.1.
+
+    The OFL text is available at https://openfontlicense.org and, under the
+    terms of the OFL, must accompany the font in any redistribution.
+
+
+================================================================================
+Corrections to earlier revisions of this file
+================================================================================
+
+Earlier revisions of this NOTICE carried a hand-curated list of "selected"
+dependencies containing two incorrect attributions. Both are corrected here so
+that anyone who copied the earlier text can fix it:
+
+    ring -- was listed as "ISC / MIT / OpenSSL License".
+        Correct: the crate's declared licence expression is "Apache-2.0 AND
+        ISC" -- conjunctive, so both apply and no choice is offered. The
+        earlier text was wrong about the licence set and wrong to imply a
+        choice existed. See the conjunctive-licence entry above.
+
+    Serde -- was attributed to "Copyright (c) 2014 The Rust Project
+        Developers".
+        Correct: Serde is authored by Erick Tryzelaar and David Tolnay. It is
+        not a Rust Project (rust-lang) product and is not covered by the Rust
+        Project's copyright. Licence: "MIT OR Apache-2.0".
+        https://github.com/serde-rs/serde

@@ -1,0 +1,925 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* ─── Lupid type scale (UX overhaul W1-T1, UX-02) ─────────────────────────
+     Role-named steps; names kept from the DS-1 scale so call sites just grow.
+     Line-height + tracking are bound per step, not site-overridable.
+       text-eyebrow   11px / 1.2  / 0.04em   — optional card eyebrow (sans)
+       text-meta      12px / 1.45 / 0        — hints, captions, table meta
+       text-body      14px / 1.5  / 0        — default UI body / button text
+       text-subhead   16px / 1.4  / -0.005em — card + section titles
+       text-title     22px / 1.25 / -0.01em  — page titles (PageHeader h1)
+       text-display   28px / 1.15 / -0.02em  — hero / marketing-weight titles
+       text-display-1 alias of text-display (legacy name used by h1s)
+       text-kpi       30px / 1.1  / 0        — StatTile numbers (tabular-nums)
+     `@theme inline` bakes these as font-size LITERALS into the .text-*
+     utilities (they do NOT read var(--text-*)), so comfort mode scales the
+     utilities directly (see [data-comfort] .text-*).  Every name here must
+     also be in the twMerge font-size group in lib/utils.ts, or cn() drops it
+     when paired with a text-<colour> class.
+  ─────────────────────────────────────────────────────────────────────────── */
+  --text-eyebrow:  11px;
+  --text-eyebrow--line-height: 1.2;
+  --text-eyebrow--letter-spacing: 0.04em;
+  --text-meta:     12px;
+  --text-meta--line-height: 1.45;
+  --text-body:     14px;
+  --text-body--line-height: 1.5;
+  --text-subhead:  16px;
+  --text-subhead--line-height: 1.4;
+  --text-subhead--letter-spacing: -0.005em;
+  --text-title:    22px;
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.01em;
+  --text-display:  28px;
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.02em;
+  --text-display-1:  28px;
+  --text-display-1--line-height: 1.15;
+  --text-display-1--letter-spacing: -0.02em;
+  --text-kpi:      30px;
+  --text-kpi--line-height: 1.1;
+
+  /* Mono tracking (UX-01): calm values — mono is for literal machine values,
+     which read best near-default spacing.  Wide-tracked uppercase mono is no
+     longer a label style. */
+  --tracking-mono: 0.02em;
+  --tracking-display-mono: 0.06em;
+
+  /* Display face (Space Grotesk) for page titles / KPIs → `font-display`. */
+  --font-display: var(--font-display);
+
+  /* Text ladder (UX-03): solid greys instead of alpha on text.
+     `text-fg-secondary` / `text-fg-tertiary` — NOT `text-secondary`, which is
+     shadcn's --color-secondary *surface* token. */
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+
+  /* Surface ladder (UX-05): background < card; surface-2 = inset / header
+     rows / icon tiles inside a card → `bg-surface-2`. */
+  --color-surface-2: var(--surface-2);
+  --shadow-card: var(--shadow-card);
+
+  /* Status tokens (UX-04/08) — one registry (lib/status.ts) maps domain
+     values onto these intents.  Utilities: text-status-ok-fg,
+     bg-status-warn-bg, border-status-danger-border, … */
+  --color-status-ok-fg: var(--status-ok-fg);
+  --color-status-ok-bg: var(--status-ok-bg);
+  --color-status-ok-border: var(--status-ok-border);
+  --color-status-warn-fg: var(--status-warn-fg);
+  --color-status-warn-bg: var(--status-warn-bg);
+  --color-status-warn-border: var(--status-warn-border);
+  --color-status-danger-fg: var(--status-danger-fg);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-info-fg: var(--status-info-fg);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-border: var(--status-info-border);
+  --color-status-neutral-fg: var(--status-neutral-fg);
+  --color-status-neutral-bg: var(--status-neutral-bg);
+  --color-status-neutral-border: var(--status-neutral-border);
+}
+
+/* ─── Light mode — Copper Forge ──────────────────────────────────────────── */
+/* Etymology nod: Agentum = "argentum" / metallic element.  Dark copper      */
+/* (#9A5E1A) is the brand primary; deep patina steel blue is the secondary  */
+/* brand accent (lives in --audit-risk-low, not in shadcn's --accent which   */
+/* is a surface-color slot used for hover states across the component lib). */
+/* Cool parchment surfaces avoid warmth overload; copper darkened to a 700- */
+/* equivalent (~5.3:1 on white) for WCAG AA on white-text buttons.          */
+:root {
+  /* ── Surfaces — ladder (UX-05): page < card, surface-2 inset ─────────
+     Page is one step darker than before (#F8F7F5 → #F3F2EF) so a white
+     card reads as a raised surface (1.12:1) instead of melting into it. */
+  --background: #F3F2EF;            /* Parchment page */
+  --foreground: #141516;            /* Near Black — body text, ~16.3:1 on page */
+  --card: #FFFFFF;                  /* Surface — white */
+  --card-foreground: #141516;
+  --popover: #FFFFFF;
+  --popover-foreground: #141516;
+  --surface-2: #FAFAF8;             /* inset rows / table header / icon tiles */
+  --shadow-card: 0 1px 2px rgb(20 21 22 / 0.06), 0 1px 3px rgb(20 21 22 / 0.04);
+
+  /* ── Text ladder (UX-03) — solid greys; never alpha on text ─────────── */
+  --fg-secondary: #55575A;          /* ~6.5:1 on page, ~7.3:1 on card */
+  --fg-tertiary:  #6B6D70;          /* ~4.6:1 on page, ~5.1:1 on card */
+
+  /* ── Brand — Dark Copper.  Pops on parchment without screaming. ──────── */
+  /* ENT-8: single brand knob — override --brand-primary to white-label; --primary/--ring/violet-500 derive from it. */
+  --brand-primary: #9A5E1A;
+  --primary: var(--brand-primary);
+  --primary-foreground: #FFFFFF;    /* white text on copper buttons */
+
+  /* ── Secondary / muted / accent — Off-White elevated.
+        shadcn convention: --accent is a *surface* (dropdown hover bg),
+        not a brand color.  Brand steel-blue lives in --audit-risk-low. */
+  --secondary: #F0EFEC;
+  --secondary-foreground: #4A4C4E;  /* Gunmetal — ~7.5:1 */
+  --muted: #F0EFEC;
+  --muted-foreground: #4A4C4E;      /* Gunmetal (was mid-grey, fixes AA) */
+  --accent: #F0EFEC;
+  --accent-foreground: #141516;
+
+  /* ── Status — destructive maps to Red-Oxide ──────────────────────────── */
+  --destructive: #A83828;           /* ~6.0:1 on white */
+
+  /* ── Borders — quiet hairline for cards/dividers; inputs keep the
+        stronger #D0CECC so form controls stay identifiable (UI 3:1-ish). */
+  --border: #E2E0DC;
+  --input: #D0CECC;
+  --ring: var(--brand-primary);     /* focus rings = copper */
+
+  /* ── Status tokens (UX-04/08) — consumed via lib/status.ts intents ────
+     Warning is a true amber, distinct from the copper brand (copper is
+     reserved for interactive elements).  Each fg clears 4.5:1 on its bg
+     (lib/__tests__/design-token-contrast.test.ts). */
+  --status-ok-fg:          #2F6B3A;
+  --status-ok-bg:          #E8F3EA;
+  --status-ok-border:      #B9D9C0;
+  --status-warn-fg:        #8A6100;
+  --status-warn-bg:        #FDF3D0;
+  --status-warn-border:    #EBD38A;
+  --status-danger-fg:      #B42318;
+  --status-danger-bg:      #FDECEA;
+  --status-danger-border:  #F2C1BB;
+  --status-info-fg:        #25607F;
+  --status-info-bg:        #E6F1F7;
+  --status-info-border:    #BCD8E7;
+  --status-neutral-fg:     var(--fg-tertiary);
+  --status-neutral-bg:     var(--surface-2);
+  --status-neutral-border: var(--border);
+
+  /* ── Charts — Copper Forge 5-step spectrum, hue-separated ───────────── */
+  --chart-1: #9A5E1A;               /* Dark Copper */
+  --chart-2: #2E7FA0;               /* Deep Patina */
+  --chart-3: #3A7045;               /* Deep Verdigris */
+  --chart-4: #9A7020;               /* Deep Amber */
+  --chart-5: #A83828;               /* Red-Oxide */
+
+  /* ── Audit semantic tokens ──────────────────────────────────────────── */
+  --audit-outcome-allow: #3A7045;   /* Deep Verdigris */
+  --audit-outcome-deny:  #A83828;   /* Red-Oxide */
+  --audit-outcome-flag:  #9A7020;   /* Deep Amber */
+  --audit-risk-low:      #2E7FA0;   /* Deep Patina — steel blue brand accent */
+  --audit-risk-med:      #9A7020;   /* Deep Amber */
+  --audit-risk-high:     #A83828;   /* Red-Oxide */
+
+  /* ── Chart palette ───────────────────────────────────────────────────
+     Semantic chart-role tokens consumed by Recharts / hand-rolled SVG via
+     useChartPalette() (hooks/use-chart-palette.ts). Used by the alert-rules
+     surface (detection-pressure-field, rule-backtest-panel) and any future
+     consumer that needs theme-aware chart colors. Naming is by chart ROLE,
+     not by color (mirrors --audit-outcome-* / --ac-orange / --ac-teal).
+
+     .dark lifts every role to ≥ 3:1 against the dark page and card
+     (asserted by lib/__tests__/design-token-contrast.test.ts). Warning
+     follows the status warn token, so it is never the brand copper. */
+  --ac-chart-critical: #A83828;     /* fired / pressure / critical */
+  --ac-chart-warning:  var(--status-warn-fg); /* warning / scheduled */
+  --ac-chart-amber:    #9A7020;     /* risk / avg-risk area (Deep Amber) */
+  --ac-chart-info:     #2E7FA0;     /* info / ambient */
+  --ac-chart-healthy:  #3A7045;     /* enabled / healthy */
+  --ac-chart-cursor:   #94a3b8;     /* Recharts cursor stroke (slate gray) */
+  /* Recharts <Brush> track (W1P-T5): the component default is a hard-coded
+     #fff, which paints a white bar under every chart in dark mode. Charts sit
+     inside cards, so the track takes the inset surface. Named outside the
+     `--ac-chart-*` prefix on purpose: that prefix is for marks, which the
+     contrast guard holds to ≥ 3:1 — a track is a surface, not a mark. */
+  --ac-brush-track: var(--surface-2);
+
+  /* Alpha-white helper for legacy rgba(var(--aw),0.XX) call sites.
+     RGB decomposition of #141516 (near-black) so blended overlays match
+     the new foreground.  New code should prefer color-mix(in oklch, ...). */
+  --aw: 20 21 22;
+
+  /* Radius (UX-05): --radius is the single source of truth that drives
+     every shadcn primitive's corner radius via @theme inline's
+     --radius-{sm,md,lg,xl,2xl,3xl,4xl} derivations (calc(var(--radius)*N)).
+     0.5rem → rounded-lg 8px, rounded-md 6.4px, rounded-sm 4.8px.  The old
+     global-boxy 0 made cards indistinguishable from the page.  rounded-full
+     and explicit rounded-[Npx] values are independent.  Dark mode inherits
+     from :root since .dark doesn't redefine --radius. */
+  --radius: 0.5rem;
+
+  /* ── Sidebar — off-white elevated family; primary tracks page primary ── */
+  --sidebar: #F0EFEC;
+  --sidebar-foreground: #141516;
+  --sidebar-primary: #9A5E1A;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F8F7F5;
+  --sidebar-accent-foreground: #141516;
+  --sidebar-border: #E2E0DC;
+  --sidebar-ring: #9A5E1A;
+}
+
+/* ─── Copper Forge: Tailwind palette override (light mode only) ──────────────
+   Many components use raw Tailwind utility classes (text-emerald-500,
+   bg-rose-500/10, text-amber-400, etc.) for status semantics — emerald/green
+   = ok, rose/red = bad, amber = warning.  Tailwind v4 emits its color scale
+   as CSS custom properties (--color-emerald-500 etc.), so we can shift the
+   entire scale to Copper Forge's verdigris / red-oxide / deep-amber for
+   light mode without touching component code.
+
+   Scoped to :root:not(.dark) so the dark theme's brighter status palette
+   (emerald-400 #4ADE80, rose-400 #F87171, etc., explicitly chosen for
+   contrast on obsidian) is unaffected.
+
+   Alpha utilities like bg-rose-500/10 use color-mix() against the base
+   variable, so they pick up the override automatically.
+   UX-04: indigo/cyan/teal/zinc are remapped in BOTH themes (dark ladders
+   live at the end of the .dark block) — they had no dark-safe meaning. */
+:root:not(.dark) {
+  /* Verdigris ladder (replaces emerald + green) */
+  --color-emerald-400: #4F8F5B;
+  --color-emerald-500: #3A7045;   /* Deep Verdigris — Copper Forge base */
+  --color-emerald-600: #2D5A37;
+  --color-emerald-700: #244828;
+  --color-green-400:   #4F8F5B;
+  --color-green-500:   #3A7045;
+  --color-green-600:   #2D5A37;
+  --color-green-700:   #244828;
+
+  /* Red-Oxide ladder (replaces rose + red) */
+  --color-rose-400: #B85345;
+  --color-rose-500: #A83828;      /* Red-Oxide — Copper Forge base */
+  --color-rose-600: #8C2A1E;
+  --color-rose-700: #6E2218;
+  --color-red-400:  #B85345;
+  --color-red-500:  #A83828;
+  --color-red-600:  #8C2A1E;
+  --color-red-700:  #6E2218;
+
+  /* Deep Amber ladder (replaces amber + yellow + orange) */
+  --color-amber-400: #B58938;
+  --color-amber-500: #9A7020;     /* Deep Amber — Copper Forge base */
+  --color-amber-600: #7E5C18;
+  --color-amber-700: #634814;
+  --color-yellow-400: #B58938;
+  --color-yellow-500: #9A7020;
+  --color-yellow-600: #7E5C18;
+  --color-orange-400: #B85F1E;
+  --color-orange-500: #9A5E1A;    /* aligns warm orange with Dark Copper */
+  --color-orange-600: #7C4915;
+
+  /* Steel Blue / Patina ladder (replaces sky + blue for status info) */
+  --color-sky-400:  #4D9DC0;
+  --color-sky-500:  #2E7FA0;      /* Deep Patina — Copper Forge brand accent */
+  --color-sky-600:  #20657F;
+  --color-blue-400: #4D9DC0;
+  --color-blue-500: #2E7FA0;
+  --color-blue-600: #20657F;
+
+  /* Violet ladder remapped to Dark Copper.  Used by role-superadmin in
+     ROLE_CFG (settings/users + api-keys).  Without this, superadmin would
+     still render Tailwind default violet (purple) on a Copper Forge page,
+     creating a register collision.  Mapping violet → Dark Copper gives
+     the 4-role scheme (super/admin/operator/viewer) four distinct
+     Copper-Forge accents (copper / red-oxide / amber / steel-blue) with
+     zero ROLE_CFG code changes. */
+  --color-violet-400: #B07835;
+  --color-violet-500: var(--brand-primary);    /* Dark Copper, matches --primary */
+  --color-violet-600: #7A481A;
+
+  /* UX-04 — remaining off-palette families, routed onto the status hues:
+     indigo + cyan → info (patina), teal → ok (verdigris), zinc → the warm
+     neutral ladder (page/card/border/fg-* greys).  Full ladders so the
+     ~300 raw zinc/indigo/teal/cyan sites follow the theme without edits. */
+  --color-indigo-50:  #F1F7FA;
+  --color-indigo-100: #E6F1F7;
+  --color-indigo-200: #C9E1EE;
+  --color-indigo-300: #9CC8DE;
+  --color-indigo-400: #4D9DC0;
+  --color-indigo-500: #2E7FA0;
+  --color-indigo-600: #25607F;
+  --color-indigo-700: #1D4E68;
+  --color-indigo-800: #163D52;
+  --color-indigo-900: #10303F;
+  --color-indigo-950: #0B2230;
+  --color-cyan-50:  #F1F7FA;
+  --color-cyan-100: #E6F1F7;
+  --color-cyan-200: #C9E1EE;
+  --color-cyan-300: #9CC8DE;
+  --color-cyan-400: #4D9DC0;
+  --color-cyan-500: #2E7FA0;
+  --color-cyan-600: #25607F;
+  --color-cyan-700: #1D4E68;
+  --color-cyan-800: #163D52;
+  --color-cyan-900: #10303F;
+  --color-cyan-950: #0B2230;
+  --color-teal-50:  #F2F8F3;
+  --color-teal-100: #E8F3EA;
+  --color-teal-200: #C8E3CD;
+  --color-teal-300: #7FB08A;
+  --color-teal-400: #4F8F5B;
+  --color-teal-500: #3A7045;
+  --color-teal-600: #2D5A37;
+  --color-teal-700: #244828;
+  --color-teal-800: #1C3920;
+  --color-teal-900: #142B18;
+  --color-teal-950: #0D1D10;
+  --color-zinc-50:  #FAFAF8;
+  --color-zinc-100: #F3F2EF;
+  --color-zinc-200: #E2E0DC;
+  --color-zinc-300: #CFCDC8;
+  --color-zinc-400: #9C9D9F;
+  --color-zinc-500: #6B6D70;
+  --color-zinc-600: #55575A;
+  --color-zinc-700: #3F4144;
+  --color-zinc-800: #2A2B2D;
+  --color-zinc-900: #1C1D1F;
+  --color-zinc-950: #141516;
+
+  /* Semantic role tokens for future use.  Components can opt in via
+     arbitrary-value utilities (text-[var(--role-superadmin)]) when the
+     palette-shift trick above isn't expressive enough.  Per-mode
+     variants below in .dark for legibility on obsidian. */
+  --role-superadmin: #9A5E1A;     /* Dark Copper */
+  --role-admin:      #A83828;     /* Red-Oxide */
+  --role-operator:   #9A7020;     /* Deep Amber */
+  --role-viewer:     #2E7FA0;     /* Steel Blue */
+}
+
+.dark {
+  /* Obsidian Intelligence — background hierarchy
+     Warm-neutral (hue ~40°, near-zero chroma) — blue casts in dark canvases
+     cause disproportionate ipRGC activation (Purkinje shift).  Off-white
+     foreground (#E0E0DC) keeps halation down while staying far above AA.
+     Surface ladder (UX-05), all SOLID (no alpha): page #0E0E0D < card
+     #1A1A18 < surface-2 #222220, hairline border #2F2F2B. */
+  --background: #0E0E0D;
+  --foreground: #E0E0DC;
+  --card: #1A1A18;
+  --card-foreground: #E0E0DC;
+  --popover: #1A1A18;
+  --popover-foreground: #E0E0DC;
+  --surface-2: #222220;
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+
+  /* Text ladder (UX-03) — solid greys, never alpha on text. */
+  --fg-secondary: #A3A39A;          /* ~7.6:1 on page, ~6.9:1 on card */
+  --fg-tertiary:  #8A8A80;          /* ~5.5:1 on page, ~5.0:1 on card */
+
+  /* Brand (UX-03/04): ONE copper hue in both themes.  The old warm-indigo
+     #A090F0 with #E0E0DC text was 2.05:1 on every dark primary button.
+     Lifted copper #D08A45 + near-black text = ~6.5:1. */
+  /* ENT-8: single brand knob — override --brand-primary to white-label; --primary/--ring/violet-500 derive from it. */
+  --brand-primary: #D08A45;
+  --primary: var(--brand-primary);
+  --primary-foreground: #141516;
+
+  /* Elevated surfaces — warm-neutral, not cool-gray */
+  --secondary: #262622;
+  --secondary-foreground: #E0E0DC;
+  --muted: #262622;
+  /* ENT-3: was #78786E ≈ 4.3:1 on the dark canvas — just under WCAG AA 4.5:1.
+     Lifted to clear 4.5:1 for muted/secondary text in dark mode. */
+  --muted-foreground: #8A8A80;
+  --accent: #262622;
+  --accent-foreground: #A0A096;
+
+  /* Status: critical red */
+  --destructive: #F87171;
+  --border: #2F2F2B;
+  --input: #3C3C38;
+  --ring: var(--brand-primary);
+
+  /* Status tokens (UX-04/08) — see :root.  Warn amber ≠ brand copper. */
+  --status-ok-fg:          #5CC685;
+  --status-ok-bg:          #13251A;
+  --status-ok-border:      #24452F;
+  --status-warn-fg:        #E9B949;
+  --status-warn-bg:        #2E2610;
+  --status-warn-border:    #4D3F18;
+  --status-danger-fg:      #F2766B;
+  --status-danger-bg:      #2C1513;
+  --status-danger-border:  #4F2420;
+  --status-info-fg:        #5AB0D6;
+  --status-info-bg:        #10222B;
+  --status-info-border:    #1E3D4C;
+  --status-neutral-fg:     var(--fg-tertiary);
+  --status-neutral-bg:     var(--surface-2);
+  --status-neutral-border: var(--border);
+
+  /* Charts (UX-04): copper / patina / verdigris / amber / red — the same
+     hue families as light, lifted to ≥ 3:1 on the dark page and card. */
+  --chart-1: #D08A45;
+  --chart-2: #5AB0D6;
+  --chart-3: #5CC685;
+  --chart-4: #E9A23B;
+  --chart-5: #F2766B;
+
+  /* Audit-specific semantic tokens (dark mode overrides) */
+  --audit-outcome-allow: #4ADE80;  /* brighter green for dark */
+  --audit-outcome-deny:  #F87171;  /* destructive */
+  --audit-outcome-flag:  #F59E0B;  /* amber-500 */
+  --audit-risk-low:      #5AB0D6;  /* info patina (was warm indigo) */
+  --audit-risk-med:      #F59E0B;
+  --audit-risk-high:     #F87171;
+
+  /* Chart palette — dark mode, lifted for ≥ 3:1 on obsidian (the light
+     values were ~2–3.9:1 here).  See :root for the role taxonomy. */
+  --ac-chart-critical: #F2766B;
+  --ac-chart-warning:  var(--status-warn-fg);
+  --ac-chart-amber:    #D9A441;
+  --ac-chart-info:     #5AB0D6;
+  --ac-chart-healthy:  #5CC685;
+  --ac-chart-cursor:   #6B7280;
+  --ac-brush-track:    var(--surface-2);
+
+  /* Alpha-white helper — updated to match new #E0E0DC foreground */
+  --aw: 224 224 220;  /* #E0E0DC RGB decomposition for rgba() compatibility */
+
+  /* Sidebar — warm-neutral base matching the page; primary = brand copper */
+  --sidebar: #0E0E0D;
+  --sidebar-foreground: #E0E0DC;
+  --sidebar-primary: #D08A45;
+  --sidebar-primary-foreground: #141516;
+  --sidebar-accent: #222220;
+  --sidebar-accent-foreground: #A3A39A;
+  --sidebar-border: #2F2F2B;
+  --sidebar-ring: #D08A45;
+
+  /* Role tokens — dark mode lifts saturation/lightness so the same
+     four-color scheme reads on obsidian.  Naming + ordering matches
+     :root above so consumers don't need to know which mode they're in. */
+  --role-superadmin: #C68749;
+  --role-admin:      #C9544A;
+  --role-operator:   #B58938;
+  --role-viewer:     #4D9DC0;
+
+  /* UX-04 — off-palette remap, dark ladders (see :root:not(.dark)):
+     indigo + cyan → info, teal → ok, zinc → warm neutrals. */
+  --color-indigo-50:  #E6F1F7;
+  --color-indigo-100: #C9E1EE;
+  --color-indigo-200: #A9D3E8;
+  --color-indigo-300: #8CC8E4;
+  --color-indigo-400: #5AB0D6;
+  --color-indigo-500: #3E9AC4;
+  --color-indigo-600: #2E7FA0;
+  --color-indigo-700: #25607F;
+  --color-indigo-800: #1D4E68;
+  --color-indigo-900: #163D52;
+  --color-indigo-950: #10222B;
+  --color-cyan-50:  #E6F1F7;
+  --color-cyan-100: #C9E1EE;
+  --color-cyan-200: #A9D3E8;
+  --color-cyan-300: #8CC8E4;
+  --color-cyan-400: #5AB0D6;
+  --color-cyan-500: #3E9AC4;
+  --color-cyan-600: #2E7FA0;
+  --color-cyan-700: #25607F;
+  --color-cyan-800: #1D4E68;
+  --color-cyan-900: #163D52;
+  --color-cyan-950: #10222B;
+  --color-teal-50:  #EEF9F2;
+  --color-teal-100: #D9F3E2;
+  --color-teal-200: #B5E7C7;
+  --color-teal-300: #8AD8A7;
+  --color-teal-400: #5CC685;
+  --color-teal-500: #45B06F;
+  --color-teal-600: #36925A;
+  --color-teal-700: #2B7448;
+  --color-teal-800: #215838;
+  --color-teal-900: #183F29;
+  --color-teal-950: #13251A;
+  --color-zinc-50:  #F2F2EE;
+  --color-zinc-100: #E0E0DC;
+  --color-zinc-200: #CFCFC8;
+  --color-zinc-300: #B8B8B0;
+  --color-zinc-400: #A3A39A;
+  --color-zinc-500: #8A8A80;
+  --color-zinc-600: #6B6B63;
+  --color-zinc-700: #3E3E39;
+  --color-zinc-800: #2F2F2B;
+  --color-zinc-900: #1A1A18;
+  --color-zinc-950: #0E0E0D;
+}
+
+/* ─── Shimmer skeleton animation ─────────────────────────────────────────── */
+@keyframes shimmer {
+  from { background-position: 200% center; }
+  to   { background-position: -200% center; }
+}
+
+.animate-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--muted) 0%,
+    color-mix(in oklch, var(--muted), var(--background) 45%) 50%,
+    var(--muted) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
+}
+
+/* ─── Easing tokens ──────────────────────────────────────────────────────── */
+/* Covers all cases: exits, hovers, entrances, spring, Stripe-style deceleration */
+:root {
+  --ease-out:      cubic-bezier(0.0, 0.0, 0.2, 1);   /* exits, press feedback */
+  --ease-in:       cubic-bezier(0.4, 0.0, 1, 1);      /* elements leaving screen */
+  --ease-standard: cubic-bezier(0.4, 0.0, 0.2, 1);   /* hover states, color shifts */
+  --ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1); /* modal entries, scale effects */
+  --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);     /* panel reveals, menus (Stripe) */
+}
+
+/* ─── Staggered fade-in-up for list items ─────────────────────────────────── */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0);   }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.28s var(--ease-expo-out) both;
+}
+
+/* 10-step stagger table — reusable by any ordered list */
+.stagger-1  { animation-delay:   0ms; }
+.stagger-2  { animation-delay:  40ms; }
+.stagger-3  { animation-delay:  80ms; }
+.stagger-4  { animation-delay: 120ms; }
+.stagger-5  { animation-delay: 160ms; }
+.stagger-6  { animation-delay: 200ms; }
+.stagger-7  { animation-delay: 240ms; }
+.stagger-8  { animation-delay: 280ms; }
+.stagger-9  { animation-delay: 320ms; }
+.stagger-10 { animation-delay: 360ms; }
+
+/* ─── Error shake — wrong-input feedback (Apple HIG / Stripe pattern) ───── */
+/* Plays once when aria-invalid first becomes true; amplitude decays naturally */
+@keyframes shake {
+  0%, 100% { transform: translateX(0);    }
+  15%       { transform: translateX(-4px); }
+  30%       { transform: translateX(4px);  }
+  45%       { transform: translateX(-3px); }
+  60%       { transform: translateX(3px);  }
+  75%       { transform: translateX(-1.5px); }
+  90%       { transform: translateX(1.5px);  }
+}
+
+/* CSS-triggered shake: fires once when input first becomes invalid            */
+input[data-slot="input"][aria-invalid="true"] {
+  animation: shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@layer utilities {
+  .animate-shake {
+    animation: shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+}
+
+/* KPI numbers never shift width as they tick (StatTile, W1-T5). */
+@layer utilities {
+  .text-kpi {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ─── Breathe — idle pulse for empty-state icons ─────────────────────────── */
+/* Subtle scale + opacity cycle signals "alive but waiting" without distraction */
+@keyframes breathe {
+  0%, 100% { transform: scale(1);    opacity: 0.45; }
+  50%       { transform: scale(1.08); opacity: 0.65; }
+}
+
+@layer utilities {
+  .animate-breathe {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+}
+
+/* ─── Legacy type-scale vars: REMOVED (DS-1) ──────────────────────────────────
+   A former "Phase 2" :root block here redefined --text-micro/meta/body/ui/read
+   (13/14/15/16/17). It was DEAD CODE: the canonical scale lives in `@theme
+   inline` above, which bakes font-size LITERALS into the .text-* utilities —
+   they never read var(--text-*). So this block only shadowed the emitted :root
+   vars, whose sole consumer is the iOS input-zoom guard `max(14px,
+   var(--text-meta))` (still ≥14px, unaffected). --text-micro/-ui/-read had 0
+   consumers. Comfort-mode type scaling is now done by real .text-* overrides
+   (see the [data-comfort] .text-* rules below), not dead var swaps. */
+
+/* ─── Comfort Mode overrides ─────────────────────────────────────────────────
+   Activated by [data-comfort="true"] on <html> via useComfortMode() hook.
+   Scales the type system up ~15%, warms the background, kills all animations,
+   and eases row-stripe contrast — all four documented migraine trigger classes.
+─────────────────────────────────────────────────────────────────────────── */
+[data-comfort="true"] {
+  /* Type scale is scaled by real .text-* overrides below (DS-1) — NOT by
+     --text-* var swaps, which the inlined utilities ignore. */
+
+  /* Disable ALL animations — motion is the #1 migraine escalator */
+  * {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* Increase line-height for body text — reduces vergence-accommodation strain */
+  body {
+    line-height: 1.65;
+  }
+
+  /* Remove the atmospheric glow — can cause halation sensitivity */
+  body {
+    background-image: none !important;
+  }
+}
+
+/* Comfort-mode type scale (DS-1 fix). `@theme inline` bakes font-size LITERALS
+   into the .text-* utilities, so swapping --text-* vars is a no-op — comfort
+   mode's type scaling was silently broken. Scale the utilities DIRECTLY here
+   (~+15% over the canonical 11/12/14/16/22/28/30). The descendant selector
+   [data-comfort] .text-* (0,2,0) outranks the bare .text-* utility (0,1,0), so
+   no !important is needed. Line-height is unitless and scales automatically. */
+[data-comfort="true"] .text-eyebrow   { font-size: 13px; }
+[data-comfort="true"] .text-meta      { font-size: 14px; }
+[data-comfort="true"] .text-body      { font-size: 16px; }
+[data-comfort="true"] .text-subhead   { font-size: 18px; }
+[data-comfort="true"] .text-title     { font-size: 25px; }
+[data-comfort="true"] .text-display,
+[data-comfort="true"] .text-display-1 { font-size: 32px; }
+[data-comfort="true"] .text-kpi       { font-size: 34px; }
+
+/* Comfort mode in DARK theme: warm-neutral dark canvas.
+   Hue ~40° (warm amber-gray) to minimize ipRGC activation in dark-adapted eyes. */
+.dark[data-comfort="true"] {
+  --background: #141412;
+  --card:       #1d1d1a;
+  --sidebar:    #141412;
+
+  --ac-bg:          #141412;
+  --ac-bg-panel:    #191916;
+  --ac-bg-row-alt:  #1b1b18;
+}
+
+/* Comfort mode in LIGHT theme: warm cream canvas — softer than default cream,
+   tinted slightly more amber to cut blue-light without going dark. */
+:root[data-comfort="true"]:not(.dark) {
+  --background: oklch(0.962 0.014 78);
+  --card:       oklch(0.985 0.008 78);
+  --sidebar:    oklch(0.952 0.015 78);
+
+  --ac-bg:          oklch(0.962 0.014 78);
+  --ac-bg-panel:    oklch(0.978 0.010 78);
+  --ac-bg-row-alt:  oklch(0.948 0.014 78);
+}
+
+/* ─── Respect prefers-reduced-motion ─────────────────────────────────────────
+   Migraineurs and vestibular-disorder sufferers often enable this OS setting.
+   Research: pulsing/flicker in 3–30 Hz range (animate-ping, shimmer) can
+   trigger cortical spreading depression — the neurological basis of migraine.
+   This block disables ALL non-essential motion when the user has opted out.
+─────────────────────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Kill specific high-risk animations by name */
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-shimmer,
+  .animate-fade-in-up,
+  .animate-breathe,
+  .animate-shake {
+    animation: none !important;
+  }
+
+  /* Freeze stagger delays — no motion means no delay needed */
+  [class*="stagger-"] {
+    animation-delay: 0ms !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    /* Firefox thin scrollbar */
+    scrollbar-width: thin;
+    scrollbar-color: oklch(0.75 0 0 / 25%) transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* Inter: cv11 = single-storey a, ss01 = open digits (UI legibility).
+       Reset for mono / display faces below so their own glyphs stay put. */
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "cv11" 1, "ss01" 1;
+    /* NO body-wide `font-variant-numeric: tabular-nums` (W1P-T5).  Inter's
+       `tnum` also swaps the hyphen (and + − = …) for digit-width forms:
+       U+002D grows from 0.46em to 0.648em, so "r06-endpoint" read as
+       "r06 - endpoint" and "Tenant-level" looked spaced out everywhere.
+       Tabular figures are scoped instead: table cells (below), `.text-kpi`
+       (@layer utilities) and the explicit `tabular-nums` utility at numeric
+       call sites — never on prose or titles. */
+    /* Phase 4 / Phase 1 (P2 update): Global line-height floor.
+       Research: Paterson/Tinker (1940) optimal 1.4–1.6×; Dyson (2004) confirmed for screens.
+       1.5 is Tailwind's default but component overrides (leading-none, leading-snug) often
+       undo it. Setting it here as a cascade anchor ensures content elements inherit it. */
+    line-height: 1.5;
+  }
+
+  /* Inter's cv11/ss01 alternates are for the sans face only. */
+  code, pre, kbd, samp, .font-mono, .font-display {
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  }
+
+  /* ─── Phase 1 placeholder — see unlayered floor rules below @layer base ── */
+
+  /* ─── Phase 5: Positive letter-spacing at 12–15px ────────────────────────────
+     Research (ScienceDirect HMD study 2025): 0.01–0.02em tracking at ≤14px
+     reduces accommodation-vergence strain by ~18% and improves reading accuracy.
+     Applied only to table cells and metadata spans — not monospace/code elements.
+  ────────────────────────────────────────────────────────────────────────────── */
+  table td, table th {
+    letter-spacing: 0.01em;
+    /* Number columns never shift width as data updates (W1P-T5: tabular
+       figures live here, not on body — see the body comment). */
+    font-variant-numeric: tabular-nums;
+  }
+  /* Table row minimum height — 44px ≈ 1.9 cpd at 60cm, below Wilkins 2–3 cpd
+     danger zone. Previously unset td.py-2.5 = 33px ≈ 2.5 cpd (risk zone). */
+  table tbody tr {
+    min-height: 44px;
+  }
+
+  /* Soft atmospheric glow for dark mode — warm amber replaces violet.
+     Research basis: Noseda/Burstein 2010 (Nature Neuroscience 13:239) — blue/violet
+     wavelengths (~440–480nm) are the most potent melanopsin (ipRGC) activators and
+     trigeminal sensitizers. Amber (#8B6914, hue ~42°, ~590nm equivalent) produces
+     ~10× less melanopsin activation at equivalent opacity. Opacity reduced 5%→3%
+     to further reduce luminance load while preserving the depth aesthetic. */
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 80% 40% at 50% -8%, color-mix(in srgb, #8B6914 3%, transparent), transparent 65%);
+    background-size: auto;
+    background-attachment: fixed;
+  }
+
+  /* Thin, unobtrusive scrollbar — Chromium + Safari */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/30;
+  }
+  /* Extra-thin for code blocks and panels */
+  pre::-webkit-scrollbar { height: 4px; width: 4px; }
+
+  ::selection {
+    @apply bg-primary/20 text-foreground;
+  }
+  :focus-visible {
+    outline-offset: 2px;
+  }
+}
+
+/* ─── Phase 1: Line-height floors — OUTSIDE @layer so they beat all utilities ─
+   CSS Cascade Layers rule: unlayered CSS > @layer utilities > @layer base.
+   Moving these rules here ensures leading-none / leading-snug on a parent cannot
+   collapse line-height below safe reading thresholds on content elements.
+   Playwright audit measured p=1.0×, a=1.12× before this fix.
+   Research: Dyson 2004; Paterson & Tinker 1940 — optimal 1.4–1.6× for reading.
+────────────────────────────────────────────────────────────────────────────── */
+p, li, dt, dd, blockquote, figcaption {
+  line-height: 1.55 !important;
+}
+p a, li a, td a, .prose a {
+  line-height: 1.5 !important;
+}
+/* Headings that opt into the type scale (text-subhead/title/display/
+   display-1/kpi) keep the step's bound line-height (W1-T1: title 1.25,
+   display 1.15) — the floor only guards ad-hoc headings. */
+h1:not(.text-subhead, .text-title, .text-display, .text-display-1, .text-kpi) { line-height: 1.35 !important; }
+h2:not(.text-subhead, .text-title, .text-display, .text-display-1, .text-kpi) { line-height: 1.38 !important; }
+:is(h3, h4, h5, h6):not(.text-subhead, .text-title, .text-display, .text-display-1, .text-kpi) { line-height: 1.4 !important; }
+
+/* (Removed, W3-T5: the `[data-audit-console]` scoped token layer — the
+   --ac-* palette, its dark-theme shadcn overrides and the `!important`
+   rose/amber/green/indigo class rewrites. Nothing sets the attribute any
+   more; status colour comes from the `--status-*` tokens via lib/status.ts
+   and chart marks from `--ac-chart-*` above.) */
+
+/* ─── Phase 4: Recharts SVG text floor ───────────────────────────────────────
+   Recharts renders axis ticks as SVG <text> elements defaulting to 10px.
+   Playwright audit confirmed tick labels at exactly 10px on the home page charts
+   (Policy Decisions bar chart x-axis, agent status chart legend).
+   10px is below any clinical threshold for comfortable reading and causes
+   accommodation spasm in migraine-susceptible users.
+   Floor to 12px as a CSS override (chart props also patched in source below).
+────────────────────────────────────────────────────────────────────────────── */
+.recharts-cartesian-axis-tick-value {
+  font-size: 12px !important;
+}
+.recharts-legend-item-text {
+  font-size: 13px !important;
+}
+.recharts-tooltip-item,
+.recharts-tooltip-label {
+  font-size: 13px !important;
+}
+
+/* (Removed, UX-05: the global [data-slot="card-description"] 14px floor.
+   CardDescription's size now comes from its own class in components/ui/card.tsx
+   — text-meta text-fg-secondary — so the primitive, not a global override,
+   owns it.) */
+
+/* ─── Lupi shell — floating/docked sidebar animations & elevation ─────────── */
+:root {
+  --lupi-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Single brightness pulse on first paint of the edge-hint pill */
+@keyframes lupiEdgeHintPulse {
+  0%, 100% { opacity: 0.45; filter: brightness(1); }
+  50%      { opacity: 0.95; filter: brightness(1.6); }
+}
+.lupi-edge-hint-pulse { animation: lupiEdgeHintPulse 1.5s var(--lupi-ease) 1; }
+
+/* Soft outward two-layer drop shadow on the floating blister silhouette */
+.lupi-blister-shadow {
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.25)) drop-shadow(0 12px 28px rgba(0,0,0,0.35));
+}
+:root:not(.dark) .lupi-blister-shadow {
+  filter: drop-shadow(0 1px 2px rgba(20,20,30,0.08)) drop-shadow(0 12px 28px rgba(20,20,30,0.14));
+}
+
+/* Floating flyout box-shadow — reads as elevated above canvas */
+.lupi-flyout-shadow {
+  box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 16px 40px rgba(0,0,0,0.4);
+}
+:root:not(.dark) .lupi-flyout-shadow {
+  box-shadow: 0 1px 2px rgba(20,20,30,0.08), 0 16px 40px rgba(20,20,30,0.12);
+}
+
+/* Subtle inner lit edge on elevated surfaces */
+.lupi-inner-lit { box-shadow: inset 0 1px 0 rgba(255,255,255,0.04); }
+
+/* Hide scrollbar inside flyout while keeping scroll */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+/* Reduced-motion: collapse all shell transitions to 1ms */
+@media (prefers-reduced-motion: reduce) {
+  :root { --lupi-ease: linear; }
+  .lupi-edge-hint-pulse { animation: none; }
+}
+
+/* Removed: .lupi-logo-chip — the corner logo chip frame was retired in the
+   2026-05-06 design pass.  The bare glyph now stands alone in lupi-shell. */

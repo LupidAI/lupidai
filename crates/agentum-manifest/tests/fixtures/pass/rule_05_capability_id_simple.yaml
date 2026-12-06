@@ -1,0 +1,17 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: web_search
+      default_enabled: true
+      risk: low
+    - id: archive_bot
+      default_enabled: false
+      risk: high
+    - id: a
+      default_enabled: false
+      risk: medium

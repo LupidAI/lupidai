@@ -1,0 +1,109 @@
+[package]
+name = "agentum-api"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-cache = { path = "../agentum-cache" }
+agentum-scylla = { path = "../agentum-scylla" }
+agentum-core = { path = "../agentum-core" }
+agentum-identity = { path = "../agentum-identity" }
+agentum-identity-schema = { path = "../agentum-identity-schema" }
+agentum-authn = { path = "../agentum-authn" }
+agentum-authz = { path = "../agentum-authz" }
+agentum-policy-dsl = { path = "../agentum-policy-dsl" }
+# R23 — tool descriptors, the policy model vocabulary and context builders.
+agentum-policy-model = { path = "../agentum-policy-model" }
+agentum-policy-bundle = { path = "../agentum-policy-bundle" }
+agentum-audit = { path = "../agentum-audit" }
+# Task C: neutral shell catalog (tiers / hard floor / example commands).
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+# Y07 — server-side redaction-health sampler reuses the canonical Y01
+# pattern set via `agentum_dlp::Detector::scan_for_health` to diagnose
+# SDK-side masking misses on a 1% sample of incoming audit events.
+agentum-dlp = { path = "../agentum-dlp" }
+agentum-compliance = { path = "../agentum-compliance" }
+agentum-lifecycle = { path = "../agentum-lifecycle" }
+dashmap = { workspace = true }
+arc-swap = { workspace = true }
+agentum-mcp      = { path = "../agentum-mcp" }
+agentum-vault    = { path = "../agentum-vault" }
+# S2-43 — revision API endpoints. The manifest parser/validator/printer
+# is the canonical reader for the YAML body on `POST /revisions`; the
+# revisions DAO + state machine + simulation orchestrator back the read
+# / lifecycle endpoints.
+agentum-manifest  = { path = "../agentum-manifest" }
+agentum-revisions = { path = "../agentum-revisions" }
+# Task D — the low-risk self-approval gate re-parses live + proposed Cedar
+# (`self_approval.rs`) to recompute the semantic diff at approve time.
+cedar-policy = { workspace = true }
+# CAPSTONE-WEBAUTHN — the client-attested approval route module
+# (`routes/webauthn.rs`) references the browser-facing wire types
+# (`PublicKeyCredential` / `RegisterPublicKeyCredential` / `CredentialID`) and
+# round-trips the in-progress ceremony state. The `danger-allow-state-serialisation`
+# feature mirrors the revisions crate so the `PasskeyRegistration` /
+# `PasskeyAuthentication` (de)serialisation is available across the crate edge.
+webauthn-rs = { workspace = true }
+# S3-12 — capability registry read routes (`routes/capabilities.rs`) call
+# `registry::list_live` + `effective::compute_effective_set` from this crate.
+# The S3-10 `EffectiveSetCache` is also constructed on `AppState` (recompute-
+# on-read is fine at pilot scale for v1; cache reads on the hot path are a
+# follow-up).
+agentum-capabilities = { path = "../agentum-capabilities" }
+tokio = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+sqlx = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+http = { workspace = true }
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+governor = { workspace = true }
+ahash = { workspace = true }
+once_cell = { workspace = true }
+regex = { workspace = true }
+utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+moka = { workspace = true }
+argon2 = { workspace = true }
+bcrypt = { workspace = true }
+rand = { workspace = true }
+ipnet = { workspace = true }
+reqwest = { workspace = true }
+# PRE-S2-10 — HS256 push-token issuance + verification.
+jsonwebtoken = { workspace = true }
+# O.5: signed-segment ingest verification + decompression.
+zstd = "0.13"
+# Sprint 2.8.1.1: streaming zip generation for evidence packs.
+async_zip = { version = "0.0.17", features = ["deflate", "tokio"] }
+ed25519-dalek = { workspace = true }
+blake3 = "1.5"
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+# WS-11 — JSON Schema validation for addon `config_schema` (Draft 2020-12).
+jsonschema = { workspace = true }
+bytes = { workspace = true }
+tokio-stream = { version = "0.1", features = ["sync"] }
+base64 = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+wiremock = "0.6"
+# Task K — in-test P-256 key generation for operator OIDC tests.
+ring = { workspace = true }
+tracing-subscriber = { workspace = true }
+# eP2b — gzip a request body in the RequestDecompressionLayer backward-compat
+# test (the layer itself uses async-compression, transitively via tower-http).
+flate2 = "1"

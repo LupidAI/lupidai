@@ -1,0 +1,18 @@
+-- US-7b (R5): per-agent MCP fence mode for the scope-generic sub-control grants.
+--
+-- Adds a NULLABLE `mcp_fence_mode` column to `agents`. The value is one of the
+-- wire strings 'off' | 'strict'; NULL (or '') means "off" — the additive-
+-- narrowing default that is EXACT backward-compat when no `mcp_scope_access`
+-- rows exist. NO default is set, so every existing row stays NULL and no agent
+-- is loosened or tightened by this migration.
+--
+--   off    = additive-narrowing: the per-scope entry (if any) narrows the agent
+--            grant by intersection; a scope with NO entry leaves the agent grant
+--            intact. NEVER widens beyond the agent grant.
+--   strict = curated-allowlist: a scope WITH a matching entry is limited to
+--            exactly that entry; a scope with NO entry gets NOTHING (deny).
+--
+-- Forward-only, no down migration (per repo convention). The fence reads this
+-- via the EnforcementBundle (`mcp_fence_mode`, added inert in US-7a); a NULL
+-- ships as '' which the bundle's `#[serde(default)]` decodes to the off default.
+ALTER TABLE agents ADD COLUMN mcp_fence_mode TEXT;

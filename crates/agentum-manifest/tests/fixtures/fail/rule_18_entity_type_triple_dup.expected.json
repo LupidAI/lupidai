@@ -1,0 +1,12 @@
+[
+  {
+    "code": "EntityTypeNameDuplicate",
+    "severity": "Error",
+    "path": "/spec/entity_types/1/name"
+  },
+  {
+    "code": "EntityTypeNameDuplicate",
+    "severity": "Error",
+    "path": "/spec/entity_types/2/name"
+  }
+]

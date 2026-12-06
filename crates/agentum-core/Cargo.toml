@@ -1,0 +1,54 @@
+[package]
+name = "agentum-core"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-audit-macros = { path = "../agentum-audit-macros" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+regex = { workspace = true }
+config = { workspace = true }
+sqlx = { workspace = true }
+hex = { workspace = true }
+# R06 — `enrol_token` (lpe1 gateway segment is base64url).
+base64 = { workspace = true }
+# AUTH-A — operator_hmac::build_operator_header (the single signer for the
+# `X-Agentum-Operator` header, shared by the PDP puller + gateway HITL client).
+hmac = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+moka = { workspace = true }
+# R38 — `AddonStateCache` is a process-local concurrent map of
+# `(scope_id, addon_id) -> enabled`. DashMap gives lock-free reads on the
+# enforcement hot path (rule engine, SIEM dispatch) without holding a guard
+# across `.await`.
+dashmap = { workspace = true }
+# WS-16 — `UsageEmitter::emit_best_effort` spawns short-lived
+# fire-and-forget tasks for infallible call sites
+# (`PolicyEngine::evaluate`, `ClickHouseAuditStore::write_batch`). Only
+# `rt` is required (no macros / time / signal).
+tokio = { workspace = true }
+# ENG-1: optional JSON Schema derivation for `GovernancePosture` (a nested
+# type of the public `EnforcementBundle` contract). Off by default — only the
+# `schema` feature pulls it, so the foundational/hot build stays lean.
+schemars = { workspace = true, optional = true }
+
+[features]
+# ENG-1: derive `schemars::JsonSchema` on the model types that are projected
+# into the public `EnforcementBundle` JSON Schema (today: `GovernancePosture`).
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+# WS-21 — `agent_resolver` tests gate on `TEST_DATABASE_URL`. Inline async
+# tests use `#[tokio::test]` and `tokio::time::sleep` for TTL expiry; the
+# resolver constructor takes a `sqlx::PgPool` so we need the workspace
+# `sqlx` (the `postgres` + `runtime-tokio` features are already on by
+# default in the workspace declaration). WS-16 promoted `tokio` to a
+# top-level dep (UsageEmitter spawns best-effort tasks); no extra dev-dep
+# is needed because tests reuse the runtime tokio via `#[tokio::test]`.

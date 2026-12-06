@@ -1,0 +1,8 @@
+[
+  { "code": "BindingModeNotInAllowedSet", "severity": "Error", "path": "/spec/runtime/binding_mode" },
+  { "code": "CapabilityIdMalformed", "severity": "Error", "path": "/spec/capabilities/0/id" },
+  { "code": "CapabilityIdDuplicate", "severity": "Error", "path": "/spec/capabilities/2/id" },
+  { "code": "DeployTargetNotInAllowedSet", "severity": "Error", "path": "/spec/deploy/target" },
+  { "code": "AgentIdNotUuid", "severity": "Error", "path": "/metadata/agent_id" },
+  { "code": "TenantIdNotUuid", "severity": "Error", "path": "/metadata/tenant_id" }
+]

@@ -1,0 +1,15 @@
+[package]
+name = "agentum-ebpf-uprobe-common"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# Shared types between:
+#   - agentum-ebpf-uprobe (BPF kernel-side, target bpfel-unknown-none, no_std)
+#   - agentum-shield (userspace consumer, Linux std)
+# Must stay no_std-compatible. Mirror pattern from agentum-ebpf-common.
+[features]
+default = ["userspace"]
+userspace = []
+
+[dependencies]

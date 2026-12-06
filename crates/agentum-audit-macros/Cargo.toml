@@ -1,0 +1,20 @@
+[package]
+name = "agentum-audit-macros"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# First proc-macro crate in the workspace. Hosts the `AuditEventColumns` /
+# `ClickHouseAuditRowColumns` derives plus the function-like
+# `assert_audit_event_clickhouse_parity!` macro. The load-bearing value is
+# the compile-time cross-struct parity check between `AuditEvent` (in
+# `agentum-core`) and `ClickHouseAuditRow` (in `agentum-audit`): every
+# persisted field on `AuditEvent` must have a matching field on
+# `ClickHouseAuditRow`, or the build fails. See PRE-S2-01 spec.
+
+[lib]
+proc-macro = true
+
+[dependencies]
+quote = { workspace = true }
+syn = { workspace = true }

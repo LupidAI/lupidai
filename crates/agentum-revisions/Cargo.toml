@@ -1,0 +1,72 @@
+[package]
+name = "agentum-revisions"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# S2-A01 — minimal skeleton for the manifest-revision storage layer. Hosts
+# the typed DAO over the `agent_revisions` Postgres table (migration 137).
+#
+# Full Layer-B scaffolding (state machine, lifecycle workers, push-token
+# middleware, apply step) lands in follow-up tickets (S2-B02, S2-D04,
+# S2-D07/D08). Keep this crate's surface small until those land — additions
+# should be motivated by an explicit S2-* ticket.
+
+[dependencies]
+sqlx = { workspace = true }
+# S2-D07 — apply step hooks are an `async-trait` so the API handler can
+# implement them against `PolicyStore` + the policy-distribution SSE
+# broadcaster without pulling `agentum-authz` / `agentum-api` into this
+# crate's dependency graph.
+async-trait = { workspace = true }
+# S2-D07 — `apply_revision` sleeps for the configured PDP-ack wait
+# window before flipping to `is_live`. The wait is the MVP-1 advisory
+# fallback for the missing `pdp_revision_acks` table (M14 prerequisite).
+tokio = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Z24 — orchestrator emits a YAML envelope as the agent_revisions.manifest_yaml
+# blob for UI-driven small edits (so the column stays NOT NULL).
+serde_yaml = "0.9"
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+# S2-A03 — KMS-encrypted PII side-mapping. AES-256-GCM with per-row random
+# nonces; `zeroize` scrubs the resolved root key on cipher drop.
+aes-gcm = { workspace = true }
+zeroize = { workspace = true }
+# S2-A05 — per-tenant Ed25519 keypair for signed approval decisions.
+# `pkcs8` feature is enabled at the workspace level; we use the raw
+# `SigningKey` / `VerifyingKey` byte APIs here.
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+agentum-core = { path = "../agentum-core" }
+agentum-identity = { path = "../agentum-identity" }
+# S2-D05 — simulation orchestrator runs the Layer-D manifest passes
+# (parse + validate + emit Cedar) and produces a metadata-only diff
+# classification against the previous live revision.
+agentum-manifest = { path = "../agentum-manifest" }
+# S3-19 — apply_revision writes the manifest's capability declarations
+# into the registry + closure tables atomically with cedar_text /
+# declared_tools writeback inside the existing advisory-lock transaction.
+agentum-capabilities = { path = "../agentum-capabilities" }
+# S3-22 — apply_revision hex-encodes the per-scope effective-set hash
+# before surfacing it to the caller-supplied `ApplyHooks::publish_capability_changes`
+# so the wire format matches the toggle-handler publish path.
+hex = { workspace = true }
+# CAPSTONE-WEBAUTHN — client-attested (passkey) approval. The ceremony
+# engine + COSE/sign-count handling lives in `webauthn.rs`; the
+# `webauthn_credentials` DAO persists enrolled credentials. The
+# `danger-allow-state-serialisation` feature is required so the in-progress
+# ceremony state can be persisted to `webauthn_ceremony_states` between
+# begin/finish.
+webauthn-rs = { workspace = true }
+webauthn-rs-proto = { workspace = true }
+url = { workspace = true }
+# CAPSTONE-WEBAUTHN — the assertion challenge is bound to
+# SHA-256(canonical_bytes); base64url-encode it for the auditable `detail`.
+base64 = { workspace = true }
+
+[dev-dependencies]

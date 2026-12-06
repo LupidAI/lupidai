@@ -1,0 +1,14 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: dup_cap
+      default_enabled: false
+      risk: medium
+    - id: dup_cap
+      default_enabled: false
+      risk: medium

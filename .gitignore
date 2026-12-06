@@ -1,0 +1,196 @@
+target/
+.env
+
+# AI coding-agent config, instructions and working notes: local to each
+# contributor, never committed.
+/.claude/
+/.kimi/
+.codex
+/.cursor/
+/.gemini/
+/.windsurf/
+/.gitnexus/
+/.mcp.json
+/.gitnexusrc
+/.worktreeinclude
+CLAUDE.md
+CLAUDE.local.md
+/AGENTS.md
+/frontend/AGENTS.md
+
+# nohup runtime artifact (shell-launched daemon stdout captures)
+nohup.out
+
+# Rust build
+**/*.rs.bk
+
+# JS/TS
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# C++ build artifacts
+sdk/cpp/build/
+
+# .NET build artifacts
+sdk/dotnet/**/bin/
+sdk/dotnet/**/obj/
+
+# Dart tool cache
+sdk/dart/.dart_tool/
+
+# Gradle / Kotlin build cache
+sdk/kotlin/.gradle/
+sdk/kotlin/.kotlin/
+sdk/kotlin/build/
+
+# PHP
+sdk/php/.phpunit.result.cache
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv*/
+*.egg-info/
+
+# Test auth / runtime data
+frontend/tests/e2e/.auth/
+data/agentum.db
+data/agentum.db-wal
+data/agentum.db-shm
+
+# Frontend dev artifacts
+frontend/.dev.env
+frontend/.next-dev.log
+
+# macOS
+.DS_Store
+
+# Playwright MCP session state
+.playwright-mcp/
+
+# Local docker-compose overrides (per-developer / per-deployment)
+docker-compose.override.yml
+docker-compose.override.yaml
+
+# Built SDK packages
+sdk/typescript/*.tgz
+
+# Runtime-written Cedar policies. The API persists uploaded policies as
+# UUID-named files under policies/cedar/; operators regenerate these per
+# environment so they do not belong in the repo. Tracked example and
+# template files (e.g. example.cedar) live alongside and are NOT ignored.
+# The `**` pattern also catches per-tenant subdirectories
+# (policies/cedar/<tenant_id>/<policy_id>.cedar) which the runtime
+# creates once a tenant uploads a policy.
+policies/cedar/*.cedar
+policies/cedar/*.meta.json
+policies/cedar/**/*.cedar
+policies/cedar/**/*.meta.json
+!policies/cedar/example.cedar
+
+# ── Private keys, certificates, keystores — NEVER commit these ───────────────
+# This block used to be `*.pem` alone. That is exactly how a CA private key
+# reached a commit: `*.pem` matches neither `.key` nor `.crt`, and the endpoint
+# local-CA writes `ca.key` + `ca.crt` under `certs/`. Widened below to cover
+# every key/cert container this repo produces, plus the `certs/` directory
+# itself.
+#
+# Verified at release time: NO tracked file in this tree matches any pattern
+# below, so widening cannot orphan an existing file. If you ever need to track
+# a PUBLIC certificate as a test fixture, put it under a `test-fixtures/`
+# directory — the negations at the end of this block re-admit public-only
+# material there. NEVER add a negation for a private-key extension, and never
+# put a fixture inside a `certs/` directory (an excluded *directory* cannot be
+# re-included by a negation on a file inside it).
+*.pem
+*.key
+*.crt
+*.cer
+*.csr
+*.der
+*.p8
+*.pk8
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.truststore
+*.ppk
+*.gpg
+secring.*
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+
+# Endpoint local-CA material: shield-proxy writes its root key + cert into a
+# `certs/` directory (`/var/lib/agentum/certs/` in production, `./certs/` in
+# local dev runs). Neither belongs in git. A trailing-slash pattern with no
+# other slash matches a directory of that name at ANY depth, so this covers
+# `deploy/certs/`, `infra/certs/`, etc. too.
+certs/
+
+# Public-only fixtures may be tracked deliberately (no private-key extensions).
+!**/test-fixtures/*.pem
+!**/test-fixtures/*.crt
+!**/test-fixtures/*.cer
+!**/test-fixtures/*.der
+
+# Environment files. Only the bare `.env` was ignored before, so `.env.local`,
+# `.env.production` and friends were committable. The `*.example` templates are
+# tracked on purpose and re-admitted below. `.env` is restated here (it also
+# appears at the top of this file) so this block stands on its own — `.env.*`
+# does not match the extension-less `.env`.
+.env
+.env.*
+!**/.env*.example
+
+# Python SDK build artifacts (setup.py build dir)
+sdk/python/build/
+
+# Claude Code automation helpers — log dir stays local
+loop_logs/
+
+# Local research notes + case-study references (not part of the product).
+# ANCHORED to the repo root on purpose: the previous unanchored `Research/`
+# matched a directory of that name at ANY depth, and because git defaults to
+# core.ignorecase=true on macOS/Windows it also swallowed the tracked
+# `docs/research/` tree (3 files). Keep the leading slash.
+/Research/
+
+# Runtime-written retention cold-storage buckets (per-tenant JSONL archives)
+policies/retention/
+
+# Playwright / Next.js e2e test output (root suite + frontend suite)
+/test-results/
+frontend/test-results/
+playwright/test-results/
+
+# Frontend diagnostic sweep output (screenshots + JSON traces from sweep-*.mjs)
+frontend/scripts/sweep-out/
+
+# Diagnostic Playwright sweep outputs (per-design-iteration screenshot folders)
+frontend/scripts/v2-09b-out/
+
+# Root-level debug screenshots from interactive sessions (regeneratable)
+/audit-fixed.png
+/audit-now.png
+
+# Pre-merge Next.js build backup (created by a prior session; large, regeneratable)
+frontend/.next.pre-merge-bak/
+
+# agentum-ebpf is cross-compiled with a separate toolchain
+# (nightly + bpfel-unknown-none) and maintains its own lockfile; the
+# workspace root Cargo.lock covers every other crate.
+crates/agentum-ebpf/Cargo.lock
+.npmrc
+
+# Evidence artifacts (screenshots, campaign proofs, local creds) — never at repo root.
+# Campaigns may `git add -f` a curated proof subset inside evidence/.
+/*.png
+/*.jpeg
+/*.jpg
+/lobehub-onboard-creds.json

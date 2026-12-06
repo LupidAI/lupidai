@@ -1,0 +1,12 @@
+# A policy without a `capability:` binding is fine — rule 11 only fires
+# when the binding is set and unresolved.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  policies:
+    - id: p_global
+      cedar: "permit(principal, action, resource);"

@@ -1,0 +1,907 @@
+{
+  "$comment": "Built-in tool descriptors (R23 section 4.2). The names in the legacy lists (DEFAULT_SHELL_TOOLS, tool_call_context) keep exactly the roles the code gave them before R23; a test pins that.",
+  "version": 1,
+  "descriptors": [
+    {
+      "id": "builtin:claude-code/Bash",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Bash",
+          "bash"
+        ]
+      },
+      "kind": "shell",
+      "args": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "cmd": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "long"
+        },
+        "description": {
+          "type": "string"
+        },
+        "run_in_background": {
+          "type": "bool"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/command",
+          "role": "shell_command"
+        },
+        {
+          "arg": "/cmd",
+          "role": "shell_command"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:lupid/shell",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "shell",
+          "exec_command",
+          "run_shell_command"
+        ]
+      },
+      "kind": "shell",
+      "args": {
+        "command": {
+          "type": "string"
+        },
+        "cmd": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "long"
+        },
+        "timeout_ms": {
+          "type": "long"
+        },
+        "workdir": {
+          "type": "string"
+        },
+        "directory": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/command",
+          "role": "shell_command"
+        },
+        {
+          "arg": "/cmd",
+          "role": "shell_command"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:openai/local_shell",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "local_shell"
+        ]
+      },
+      "kind": "shell",
+      "args": {
+        "command": {
+          "type": "set_string"
+        },
+        "workdir": {
+          "type": "string"
+        },
+        "timeout_ms": {
+          "type": "long"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/command",
+          "role": "shell_argv"
+        },
+        {
+          "arg": "/workdir",
+          "role": "cwd"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/Read",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Read",
+          "read",
+          "attach",
+          "LS",
+          "ls"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "file_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "notebook_path": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "long"
+        },
+        "limit": {
+          "type": "long"
+        },
+        "ignore": {
+          "type": "set_string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/file_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_read"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/Write",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Write",
+          "write",
+          "NotebookEdit",
+          "notebook_edit"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "file_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "notebook_path": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "new_source": {
+          "type": "string"
+        },
+        "cell_id": {
+          "type": "string"
+        },
+        "cell_type": {
+          "type": "string"
+        },
+        "edit_mode": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/file_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_write"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/Edit",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Edit",
+          "edit",
+          "MultiEdit",
+          "multi_edit"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "file_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "notebook_path": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "old_string": {
+          "type": "string"
+        },
+        "new_string": {
+          "type": "string"
+        },
+        "replace_all": {
+          "type": "bool"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/file_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_read"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_write"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/Glob",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Glob",
+          "glob",
+          "Grep",
+          "grep"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "file_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "notebook_path": {
+          "type": "string"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "glob": {
+          "type": "string"
+        },
+        "output_mode": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "-i": {
+          "type": "bool"
+        },
+        "-n": {
+          "type": "bool"
+        },
+        "-A": {
+          "type": "long"
+        },
+        "-B": {
+          "type": "long"
+        },
+        "-C": {
+          "type": "long"
+        },
+        "head_limit": {
+          "type": "long"
+        },
+        "multiline": {
+          "type": "bool"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/file_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_read"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_search_root",
+          "default": "rel:."
+        },
+        {
+          "arg": "/path",
+          "role": "path_search_root"
+        },
+        {
+          "arg": "/notebook_path",
+          "role": "path_search_root"
+        },
+        {
+          "arg": "/filePath",
+          "role": "path_search_root"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/WebFetch",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "WebFetch",
+          "web_fetch",
+          "fetch"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "url": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "max_length": {
+          "type": "long"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/url",
+          "role": "url"
+        },
+        {
+          "role": "http_method",
+          "value": "GET"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/WebSearch",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "WebSearch",
+          "web_search",
+          "web_search_preview",
+          "google_web_search"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "query": {
+          "type": "string"
+        },
+        "allowed_domains": {
+          "type": "set_string"
+        },
+        "blocked_domains": {
+          "type": "set_string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/Task",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "Task"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "description": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "subagent_type": {
+          "type": "string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/TodoWrite",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "TodoWrite"
+        ]
+      },
+      "kind": "tool",
+      "args": {},
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/BashOutput",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "BashOutput"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "bash_id": {
+          "type": "string"
+        },
+        "filter": {
+          "type": "string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:claude-code/KillShell",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "KillShell"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "shell_id": {
+          "type": "string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:openai/apply_patch",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "apply_patch"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "input": {
+          "type": "string"
+        },
+        "patch": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/input",
+          "role": "path_write",
+          "dynamic": true
+        },
+        {
+          "arg": "/patch",
+          "role": "path_write",
+          "dynamic": true
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:openai/file_search",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "file_search"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "query": {
+          "type": "string"
+        },
+        "queries": {
+          "type": "set_string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:openai/code_interpreter",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "code_interpreter",
+          "code_execution"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "code": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:openai/computer_use_preview",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "computer_use_preview",
+          "computer"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "action": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "coordinate": {
+          "type": "set_long"
+        },
+        "scroll_direction": {
+          "type": "string"
+        },
+        "scroll_amount": {
+          "type": "long"
+        },
+        "duration": {
+          "type": "long"
+        }
+      },
+      "roles": [],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:anthropic/text_editor",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "str_replace_based_edit_tool",
+          "text_editor",
+          "str_replace_editor"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "command": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "file_text": {
+          "type": "string"
+        },
+        "old_str": {
+          "type": "string"
+        },
+        "new_str": {
+          "type": "string"
+        },
+        "insert_text": {
+          "type": "string"
+        },
+        "insert_line": {
+          "type": "long"
+        },
+        "view_range": {
+          "type": "set_long"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/path",
+          "role": "path_read",
+          "when": {
+            "arg": "/command",
+            "in": [
+              "view"
+            ]
+          }
+        },
+        {
+          "arg": "/path",
+          "role": "path_write",
+          "when": {
+            "arg": "/command",
+            "not_in": [
+              "view"
+            ]
+          }
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:gemini-cli/read_file",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "read_file",
+          "list_directory"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "absolute_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "file_path": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "long"
+        },
+        "limit": {
+          "type": "long"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/absolute_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_read"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:gemini-cli/write_file",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "write_file"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "absolute_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "file_path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/absolute_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_write"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:gemini-cli/replace",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "replace"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "absolute_path": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "file_path": {
+          "type": "string"
+        },
+        "old_string": {
+          "type": "string"
+        },
+        "new_string": {
+          "type": "string"
+        },
+        "expected_replacements": {
+          "type": "long"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/absolute_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/absolute_path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/path",
+          "role": "path_write"
+        },
+        {
+          "arg": "/file_path",
+          "role": "path_write"
+        }
+      ],
+      "roles_confirmed": true
+    },
+    {
+      "id": "builtin:gemini-cli/search_file_content",
+      "version": 1,
+      "source": "builtin",
+      "match": {
+        "names": [
+          "search_file_content"
+        ]
+      },
+      "kind": "tool",
+      "args": {
+        "pattern": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "include": {
+          "type": "string"
+        }
+      },
+      "roles": [
+        {
+          "arg": "/path",
+          "role": "path_read"
+        },
+        {
+          "arg": "/path",
+          "role": "path_search_root",
+          "default": "rel:."
+        }
+      ],
+      "roles_confirmed": true
+    }
+  ]
+}

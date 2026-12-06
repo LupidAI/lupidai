@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "postgres") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "postgres") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      targetPort: postgres
+      protocol: TCP
+      name: postgres
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "postgres") | nindent 4 }}

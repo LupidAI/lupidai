@@ -1,0 +1,271 @@
+# Sample MCP-server bulk-import fixture — 50 entries.
+# Paired with the Agentum dashboard: /mcp-servers/import.
+# Drop this file into the upload area; pick a target agent; click Import.
+
+mcp_servers:
+  - name: sample-mcp-01
+    url: https://mcp01.example.com
+    description: "Sample MCP server #1"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-1
+  - name: sample-mcp-02
+    url: https://mcp02.example.com
+    description: "Sample MCP server #2"
+  - name: sample-mcp-03
+    url: https://mcp03.example.com
+    description: "Sample MCP server #3"
+    auth:
+      type: bearer
+      token: dev-token-3
+  - name: sample-mcp-04
+    url: https://mcp04.example.com
+    description: "Sample MCP server #4"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-4
+  - name: sample-mcp-05
+    url: https://mcp05.example.com
+    description: "Sample MCP server #5"
+  - name: sample-mcp-06
+    url: https://mcp06.example.com
+    description: "Sample MCP server #6"
+    auth:
+      type: bearer
+      token: dev-token-6
+  - name: sample-mcp-07
+    url: https://mcp07.example.com
+    description: "Sample MCP server #7"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-7
+  - name: sample-mcp-08
+    url: https://mcp08.example.com
+    description: "Sample MCP server #8"
+  - name: sample-mcp-09
+    url: https://mcp09.example.com
+    description: "Sample MCP server #9"
+    auth:
+      type: bearer
+      token: dev-token-9
+  - name: sample-mcp-10
+    url: https://mcp10.example.com
+    description: "Sample MCP server #10"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-10
+  - name: sample-mcp-11
+    url: https://mcp11.example.com
+    description: "Sample MCP server #11"
+  - name: sample-mcp-12
+    url: https://mcp12.example.com
+    description: "Sample MCP server #12"
+    auth:
+      type: bearer
+      token: dev-token-12
+  - name: sample-mcp-13
+    url: https://mcp13.example.com
+    description: "Sample MCP server #13"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-13
+  - name: sample-mcp-14
+    url: https://mcp14.example.com
+    description: "Sample MCP server #14"
+  - name: sample-mcp-15
+    url: https://mcp15.example.com
+    description: "Sample MCP server #15"
+    auth:
+      type: bearer
+      token: dev-token-15
+  - name: sample-mcp-16
+    url: https://mcp16.example.com
+    description: "Sample MCP server #16"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-16
+  - name: sample-mcp-17
+    url: https://mcp17.example.com
+    description: "Sample MCP server #17"
+  - name: sample-mcp-18
+    url: https://mcp18.example.com
+    description: "Sample MCP server #18"
+    auth:
+      type: bearer
+      token: dev-token-18
+  - name: sample-mcp-19
+    url: https://mcp19.example.com
+    description: "Sample MCP server #19"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-19
+  - name: sample-mcp-20
+    url: https://mcp20.example.com
+    description: "Sample MCP server #20"
+  - name: sample-mcp-21
+    url: https://mcp21.example.com
+    description: "Sample MCP server #21"
+    auth:
+      type: bearer
+      token: dev-token-21
+  - name: sample-mcp-22
+    url: https://mcp22.example.com
+    description: "Sample MCP server #22"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-22
+  - name: sample-mcp-23
+    url: https://mcp23.example.com
+    description: "Sample MCP server #23"
+  - name: sample-mcp-24
+    url: https://mcp24.example.com
+    description: "Sample MCP server #24"
+    auth:
+      type: bearer
+      token: dev-token-24
+  - name: sample-mcp-25
+    url: https://mcp25.example.com
+    description: "Sample MCP server #25"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-25
+  - name: sample-mcp-26
+    url: https://mcp26.example.com
+    description: "Sample MCP server #26"
+  - name: sample-mcp-27
+    url: https://mcp27.example.com
+    description: "Sample MCP server #27"
+    auth:
+      type: bearer
+      token: dev-token-27
+  - name: sample-mcp-28
+    url: https://mcp28.example.com
+    description: "Sample MCP server #28"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-28
+  - name: sample-mcp-29
+    url: https://mcp29.example.com
+    description: "Sample MCP server #29"
+  - name: sample-mcp-30
+    url: https://mcp30.example.com
+    description: "Sample MCP server #30"
+    auth:
+      type: bearer
+      token: dev-token-30
+  - name: sample-mcp-31
+    url: https://mcp31.example.com
+    description: "Sample MCP server #31"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-31
+  - name: sample-mcp-32
+    url: https://mcp32.example.com
+    description: "Sample MCP server #32"
+  - name: sample-mcp-33
+    url: https://mcp33.example.com
+    description: "Sample MCP server #33"
+    auth:
+      type: bearer
+      token: dev-token-33
+  - name: sample-mcp-34
+    url: https://mcp34.example.com
+    description: "Sample MCP server #34"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-34
+  - name: sample-mcp-35
+    url: https://mcp35.example.com
+    description: "Sample MCP server #35"
+  - name: sample-mcp-36
+    url: https://mcp36.example.com
+    description: "Sample MCP server #36"
+    auth:
+      type: bearer
+      token: dev-token-36
+  - name: sample-mcp-37
+    url: https://mcp37.example.com
+    description: "Sample MCP server #37"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-37
+  - name: sample-mcp-38
+    url: https://mcp38.example.com
+    description: "Sample MCP server #38"
+  - name: sample-mcp-39
+    url: https://mcp39.example.com
+    description: "Sample MCP server #39"
+    auth:
+      type: bearer
+      token: dev-token-39
+  - name: sample-mcp-40
+    url: https://mcp40.example.com
+    description: "Sample MCP server #40"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-40
+  - name: sample-mcp-41
+    url: https://mcp41.example.com
+    description: "Sample MCP server #41"
+  - name: sample-mcp-42
+    url: https://mcp42.example.com
+    description: "Sample MCP server #42"
+    auth:
+      type: bearer
+      token: dev-token-42
+  - name: sample-mcp-43
+    url: https://mcp43.example.com
+    description: "Sample MCP server #43"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-43
+  - name: sample-mcp-44
+    url: https://mcp44.example.com
+    description: "Sample MCP server #44"
+  - name: sample-mcp-45
+    url: https://mcp45.example.com
+    description: "Sample MCP server #45"
+    auth:
+      type: bearer
+      token: dev-token-45
+  - name: sample-mcp-46
+    url: https://mcp46.example.com
+    description: "Sample MCP server #46"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-46
+  - name: sample-mcp-47
+    url: https://mcp47.example.com
+    description: "Sample MCP server #47"
+  - name: sample-mcp-48
+    url: https://mcp48.example.com
+    description: "Sample MCP server #48"
+    auth:
+      type: bearer
+      token: dev-token-48
+  - name: sample-mcp-49
+    url: https://mcp49.example.com
+    description: "Sample MCP server #49"
+    auth:
+      type: api_key
+      header_name: X-API-Key
+      token: apikey-49
+  - name: sample-mcp-50
+    url: https://mcp50.example.com
+    description: "Sample MCP server #50"

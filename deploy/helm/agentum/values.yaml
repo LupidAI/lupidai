@@ -1,0 +1,212 @@
+# Default values for the Agentum Helm chart.
+# Override with `helm install -f my-values.yaml` or `--set` flags.
+
+image:
+  repository: agentum/agentum
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Single-replica is the dev default. For production, set `replicaCount >= 2`
+# — Sprint 2.2 adds cross-node revocation fanout so this is safe.
+replicaCount: 1
+
+# Service exposes three ports on one Pod:
+#   7071 — REST API + Swagger (primary)
+#   7072 — MCP Identity Gateway
+#   7070 — HTTPS MITM proxy (opt-in, Pattern C only)
+service:
+  type: ClusterIP
+  apiPort: 7071
+  mcpPort: 7072
+  mitmPort: 7070
+
+# Optional ingress — off by default. Most deployments front the service with
+# a separate gateway (ALB, Istio, Contour). Ingress below is Kubernetes-standard
+# and works with nginx-ingress.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: agentum.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Agentum requires four data tiers. Provide connection URLs here — this chart
+# does NOT bundle PostgreSQL, ClickHouse, Redis, or ScyllaDB sub-charts.
+# Run them separately (managed services or Bitnami charts).
+#
+# TLS for inter-service traffic (Sprint 3.2, G-hardening):
+#   * Postgres — append `?sslmode=verify-ca&sslrootcert=/etc/agentum/certs/pg-ca.pem`
+#                (or `verify-full` if the hostname is in the server cert SANs).
+#   * ClickHouse — use `https://...:8443`; the Rust client picks rustls automatically.
+#   * Redis — use `rediss://` scheme and ensure the server listens with
+#     `--tls-port 6380 --tls-cert-file ... --tls-key-file ... --tls-ca-cert-file ...`.
+#   * ScyllaDB — port remains 9042; server-side TLS config lives in `scylla.yaml`.
+#     Mount the CA under `certs:` (below) and point `SSL_CERT_FILE` at it.
+# Full walkthrough: docs/operations/production-hardening.md.
+externalDatabases:
+  postgresUrl: "postgres://agentum:agentum_secret@postgresql:5432/agentum"
+  clickhouseUrl: "http://agentum:agentum_secret@clickhouse:8123"
+  clickhouseDatabase: "agentum"
+  redisUrl: "redis://redis:6379"
+  scyllaNodes: "scylla:9042"
+  scyllaKeyspace: "agentum"
+
+# Hex-encoded secrets (generate with `openssl rand -hex 32`).
+# In production, prefer `existingSecret` — point at a Kubernetes Secret
+# produced by external-secrets-operator, sealed-secrets, or Vault.
+secrets:
+  existingSecret: ""
+  encryptionKeyHex: ""
+  capabilitySecretHex: ""
+  operatorSecretHex: ""
+  # VG-14 — shared HMAC key for signed agent identity (X-Agentum-Identity-Sig).
+  # The SDK signer (AGENTUM_IDENTITY_SIGNING_SECRET_HEX, falling back to
+  # AGENTUM_SERVICE_SECRET_HEX) and the R22 verifier (AGENTUM_SERVICE_SECRET_HEX)
+  # MUST hold the SAME value or every proxied request 401s once verification is
+  # on. The SDK signs by default when its AGENTUM_PDP_PROXY_URL is non-loopback
+  # and this key is present (loopback stays OFF for back-compat;
+  # AGENTUM_SIGN_IDENTITY=1 forces ON). Set the R22 verify side with
+  # PDP_REQUIRE_SIGNED_IDENTITY=1 to reject unsigned/forged identity claims.
+  serviceSecretHex: ""
+
+# Sprint 3.2 — external KMS for the root encryption key.
+# provider: local (default, reads encryptionKeyHex), aws, azure (stub), gcp (stub).
+# When provider != "local" the chart sets AGENTUM__KMS_PROVIDER +
+# AGENTUM__KMS_* env vars and `encryptionKeyHex` becomes optional.
+# See docs/operations/production-hardening.md § KMS.
+kms:
+  provider: "local"
+  aws:
+    region: ""
+    accessKeyId: ""
+    secretAccessKey: ""
+    sessionToken: ""
+    # base64 ciphertext of the 32-byte root key, produced with
+    #   aws kms encrypt --key-id alias/agentum-root --plaintext fileb:///tmp/root.key \
+    #       --query CiphertextBlob --output text
+    encryptedDataKeyB64: ""
+  azure:
+    vaultUrl: ""
+    keyName: ""
+  gcp:
+    keyName: ""
+
+# Mount TLS CA bundles (used to verify the four database tiers).
+# Provide either `existingSecret` (mapped as a projected volume at
+# /etc/agentum/certs/) or individual `ca*` values which the chart materialises
+# into a Secret. Typical layout:
+#   /etc/agentum/certs/pg-ca.pem
+#   /etc/agentum/certs/ch-ca.pem
+#   /etc/agentum/certs/redis-ca.pem
+#   /etc/agentum/certs/scylla-ca.pem
+tlsCerts:
+  enabled: false
+  existingSecret: ""
+  mountPath: "/etc/agentum/certs"
+  postgresCa: ""
+  clickhouseCa: ""
+  redisCa: ""
+  scyllaCa: ""
+
+config:
+  gatewayMode: "enforce"
+  hitlTimeoutSeconds: 300
+  accessReviewDays: 90
+  logLevel: "info"
+  rustLog: "agentum=info,tower_http=info"
+  corsOrigin: ""
+  policiesDir: "/app/policies/cedar"
+  certsDir: "/app/certs"
+  # Admin-mintable scoped API keys (set false for SaaS shared-infra deployments).
+  scopedAdminKeysEnabled: true
+  # VG-14 — require every R22-proxied request to carry a valid
+  # X-Agentum-Identity-Sig, rejecting unsigned/forged identity claims
+  # fail-CLOSED (401). Signer-first rollout: leave `false` while agents adopt
+  # the SDK signer (default-ON for non-loopback deployments with the shared
+  # `secrets.serviceSecretHex`), then flip `true` for multi-workload / shared-
+  # host profiles where a co-located process could otherwise spoof customer_id.
+  requireSignedIdentity: false
+
+# Persistent storage for Cedar policy files + MITM CA material.
+# Without a PVC, policies and certs are lost on Pod restart.
+persistence:
+  enabled: true
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 2Gi
+
+resources:
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+  requests:
+    cpu: "500m"
+    memory: "1Gi"
+
+podAnnotations: {}
+podLabels: {}
+# The shipped image (root Dockerfile: `useradd -u 1000 -m agentum` + `USER
+# agentum`) runs as uid/gid 1000, NOT the previous 65532 default here — that
+# mismatch left every pod crashing on `/app/policies` and `/app/certs`
+# (owned 1000:1000 by the image, chowned-from-root PVC mount otherwise
+# inaccessible to a non-matching runAsUser). Override if you build a custom
+# image with a different uid.
+podSecurityContext:
+  fsGroup: 1000
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false
+
+# Extra environment variables merged into the agentum container's `env:` list
+# (in addition to the configMap/secret `envFrom`) — e.g. AGENTUM_BOOTSTRAP_ADMIN_EMAIL,
+# AGENTUM__ALLOW_SYSTEM_TENANT_OPERATORS, AGENTUM__LICENSE_MODE, or anything else
+# not already modeled as a first-class `config.*` value. Standard k8s EnvVar entries:
+#   extraEnv:
+#     - name: AGENTUM_BOOTSTRAP_ADMIN_EMAIL
+#       value: "admin@example.com"
+#     - name: SOME_SECRET
+#       valueFrom:
+#         secretKeyRef: { name: some-secret, key: some-key }
+extraEnv: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Probes hit the API port. Probe settings suit the ~15 s startup path on
+# warm image caches; bump `startupProbe.failureThreshold` if your cluster
+# pulls large images or cold-starts the node.
+probes:
+  liveness:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  startup:
+    enabled: true
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 30
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}

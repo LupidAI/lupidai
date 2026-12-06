@@ -1,0 +1,50 @@
+[package]
+name = "agentum-policy-bundle"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tar = "0.4"
+flate2 = "1"
+zstd = "0.13"
+async-trait = { workspace = true }
+uuid = { workspace = true }
+# ENG-1: optional JSON Schema derivation for `McpServerManifest` /
+# `McpCredentialManifest` (nested types of the public `EnforcementBundle`
+# contract). Off by default — only the `schema` feature pulls it.
+schemars = { workspace = true, optional = true }
+
+[features]
+# ENG-1: derive `schemars::JsonSchema` on the manifest types that are projected
+# into the public `EnforcementBundle` JSON Schema.
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+tempfile = "3"
+wiremock = "0.6"
+tar = "0.4"
+flate2 = "1"
+sha2 = { workspace = true }
+hex = { workspace = true }
+# WS-MC-02 — used by `tests/endpoint_template.rs` to assert the shipped
+# endpoint Cedar template parses cleanly under the same engine the
+# central API uses.
+cedar-policy = { workspace = true }
+# OPEN-37 regression guard — `tests/endpoint_template.rs` runs the rendered
+# template through the same `validate_advice_annotations` the central API
+# uses at policy load, so a template directive that the allowlist rejects
+# fails here (in this crate) without needing agentum-api.
+# ENG-4: `validate_advice_annotations` moved to the sqlx-free
+# `agentum-authz-core`; depend on that so this dev-only test build doesn't pull
+# `sqlx` / the Postgres policy store via `agentum-authz`.
+agentum-authz-core = { path = "../agentum-authz-core" }
+# R01 §3.4 — the floor-forbid tests build Cedar request contexts from JSON.
+serde_json = { workspace = true }

@@ -1,0 +1,33 @@
+-- Migration 219 — M1-D: persistent envelope-encrypted signing keys.
+--
+-- HARDENING slice of the M1 audit-integrity trust-anchor fix (design:
+-- .claude/plan/audit/M1_AUDIT_KEY_ANCHOR_DESIGN_2026-07-12.md v2, Q3 = Option B).
+-- Until this slice, `DbIntegritySigner` held the per-tenant Ed25519 PRIVATE key
+-- in memory ONLY and re-minted a fresh key on every process restart (only the
+-- public half persisted). Consequences: historical private keys were lost, each
+-- restart had to anchor-sign a NEW key at runtime (keeping the anchor private
+-- key hot in every serving replica), and multiple active (`rotated_at IS NULL`)
+-- rows accumulated per tenant.
+--
+-- Option B persists the signing key so it is minted ONCE and reused across
+-- restarts. The private half is stored ENVELOPE-ENCRYPTED — never in the clear:
+--
+--   * `signing_key_enc` TEXT — base64 of `nonce || AES-256-GCM ciphertext` of the
+--     Ed25519 private SEED (32 bytes). Sealed under a non-DB KEK (Key Encryption
+--     Key) resolved at boot from Vault (`AGENTUM_AUDIT_SIGNING_KEK_VAULT_REF`) or
+--     env (`AGENTUM_AUDIT_SIGNING_KEK`, 32-byte hex). AAD is a fixed domain string
+--     (`agentum-audit-signing-key-v1`). NULL = legacy/ephemeral key with no
+--     persisted private half (a deploy with NO KEK configured keeps today's
+--     ephemeral behavior — backward compat).
+--
+-- SECURITY: persisting an encrypted private key in the DBA-writable DB is safe
+-- ONLY because the KEK is non-DB — the ciphertext is worthless without it (the
+-- documented reduction to KEK custody, same trust boundary as the anchor key).
+-- A DBA who deletes/overwrites `signing_key_enc` forces a re-mint whose new key
+-- is unanchored → fails verify (detected loudly), NOT a silent forge.
+--
+-- Forward-only, additive, idempotent (`ADD COLUMN IF NOT EXISTS`). No down
+-- migration. Does NOT touch existing columns; invariant I1 holds (the audit
+-- hash canonical bytes are unchanged — the persisted key is purely additive).
+
+ALTER TABLE audit_integrity_keys ADD COLUMN IF NOT EXISTS signing_key_enc TEXT;

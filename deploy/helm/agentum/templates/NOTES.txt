@@ -1,0 +1,47 @@
+Agentum has been installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+1. Wait for the Pod to become ready:
+   kubectl rollout status deployment/{{ include "agentum.fullname" . }} -n {{ .Release.Namespace }}
+
+2. Port-forward the REST API to test locally:
+   kubectl port-forward svc/{{ include "agentum.fullname" . }} -n {{ .Release.Namespace }} 7071:{{ .Values.service.apiPort }}
+
+3. Verify the health endpoint:
+   curl -sf http://localhost:7071/health
+
+4. Mint an admin operator API key. The in-pod `agentum admin api-keys mint`
+   CLI path needs an already-authenticated operator session (chicken/egg on a
+   fresh install) — for the FIRST key, run `scripts/mint-admin-key.sh` from a
+   machine that can reach the API and holds `secrets.operatorSecretHex`
+   (it signs its own bootstrap `X-Agentum-Operator` HMAC header, same scheme
+   the dashboard's BFF proxy uses):
+     AGENTUM_API_URL=http://localhost:7071 \
+     AGENTUM_OPERATOR_SECRET=<secrets.operatorSecretHex> \
+     ./scripts/mint-admin-key.sh --email you@example.com --role admin
+   Once a human operator exists (e.g. via `AGENTUM_BOOTSTRAP_ADMIN_EMAIL` +
+   SSO/credentials login), subsequent keys can be minted in-pod:
+     kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "agentum.fullname" . }} -- \
+       agentum admin api-keys mint --email you@example.com --role admin --expires-in 30d
+
+{{- if .Values.ingress.enabled }}
+
+5. Ingress is enabled. Reach the API at:
+{{- range .Values.ingress.hosts }}
+   http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{ (index .paths 0).path }}
+{{- end }}
+{{- else }}
+
+5. Ingress is disabled. Expose the service with:
+     - `kubectl port-forward` (development)
+     - An external load balancer (`service.type=LoadBalancer`)
+     - A service mesh (Istio, Contour, etc.)
+{{- end }}
+
+External database connectivity:
+  PostgreSQL : {{ .Values.externalDatabases.postgresUrl }}
+  ClickHouse : {{ .Values.externalDatabases.clickhouseUrl }}
+  Redis      : {{ .Values.externalDatabases.redisUrl }}
+  ScyllaDB   : {{ .Values.externalDatabases.scyllaNodes }}
+
+If any of the four stores is unreachable, Agentum will fail to start — check
+`kubectl logs` for a database connection error.

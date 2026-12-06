@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "clickhouse") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "clickhouse") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8123
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: 9000
+      targetPort: native
+      protocol: TCP
+      name: native
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "clickhouse") | nindent 4 }}

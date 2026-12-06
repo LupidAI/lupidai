@@ -1,0 +1,120 @@
+{
+  "title": "Policy Engine — Decisions",
+  "uid": "agentum-policy-engine-decisions",
+  "schemaVersion": 39,
+  "tags": ["agentum", "policy", "cedar"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "tenant",
+        "type": "query",
+        "datasource": "Prometheus",
+        "label": "Tenant",
+        "query": "label_values(agentum_authz_active_policy_info, tenant)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active policy version (prefix)",
+      "description": "Currently-active policy_hash prefix for the selected tenant. R21 / R23 (cedar-observability Phase 3). Prefix length is POLICY_HASH_PREFIX_LEN (8 hex chars) — keep this consistent with crates/agentum-authz/src/policy.rs if you ever change the truncation.",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "agentum_authz_active_policy_info{tenant=\"$tenant\"}",
+          "legendFormat": "{{policy_hash_prefix}}",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/^policy_hash_prefix$/" }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Reloads (last 1h)",
+      "description": "Sustained churn here means a tenant is editing policies frequently — investigate upstream.",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "increase(agentum_authz_policy_reloads_total{tenant=\"$tenant\"}[1h])",
+          "legendFormat": "reloads"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Decisions per second (by source)",
+      "description": "Cache effectiveness: ratio of central_cache_hit to central_evaluated. R12.",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (source) (rate(agentum_authz_decisions_total[1m]))",
+          "legendFormat": "{{source}}"
+        }
+      ],
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "line", "stacking": { "mode": "normal" } } }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Decisions per second (by outcome)",
+      "description": "Allow vs deny rate. A spike in deny without a corresponding allow drop suggests a policy tightened.",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(agentum_authz_decisions_total[1m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "drawStyle": "line" } }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Cache hit ratio (%)",
+      "description": "100 × cache_hit / (cache_hit + evaluated). Drops here mean the engine is doing more work — usually a reload just bumped the generation, but a sustained drop is a bug.",
+      "gridPos": { "x": 0, "y": 12, "w": 24, "h": 6 },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(agentum_authz_decisions_total{source=~\".*cache_hit\"}[1m])) / clamp_min(sum(rate(agentum_authz_decisions_total[1m])), 1)",
+          "legendFormat": "cache hit %"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "max": 100, "unit": "percent" }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Advice parse failures",
+      "description": "Counter of @advice install-time validation rejections (B3). Non-zero here means a policy author submitted malformed advice — the load is rejected, the previous PolicySet stays active.",
+      "gridPos": { "x": 0, "y": 18, "w": 24, "h": 5 },
+      "targets": [
+        {
+          "expr": "sum by (tenant) (rate(agentum_policy_advice_parse_failed_total[5m]))",
+          "legendFormat": "{{tenant}}"
+        }
+      ]
+    }
+  ]
+}

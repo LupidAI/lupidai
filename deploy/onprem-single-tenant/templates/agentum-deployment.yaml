@@ -1,0 +1,165 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lupid.componentName" (list $ "agentum") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "agentum") | nindent 4 }}
+spec:
+  replicas: 1
+  # agentum takes a Postgres advisory lock at startup that it holds for the
+  # process's entire lifetime (not just around migrations) — confirmed live
+  # via pg_locks/pg_stat_activity: a second instance blocks forever in
+  # `SELECT pg_advisory_lock($1)` with no timeout and no log output while
+  # the first instance is still up. Under the default RollingUpdate
+  # strategy this is a permanent deadlock on every future upgrade: the new
+  # pod can never become Ready (it's blocked acquiring the lock) so the old
+  # pod is never scaled down (Deployment won't scale down an old
+  # ReplicaSet until the new one is Ready) so the lock is never released.
+  # Recreate avoids this by tearing down the old pod (releasing the lock)
+  # before starting the new one — same pattern already used by
+  # clickhouse-deployment.yaml and zitadel-deployment.yaml in this chart.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lupid.selectorLabels" (list $ "agentum") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "agentum") | nindent 8 }}
+      annotations:
+        {{- with .Values.statefulPodAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        checksum/config: {{ include (print $.Template.BasePath "/agentum-configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/agentum-secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "lupid.componentName" (list $ "agentum") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Image uid/gid is 1000 (root Dockerfile: `useradd -u 1000 -m agentum`
+      # + `USER agentum`) — must match, or the PVC-backed /app/policies and
+      # /app/certs mounts (chowned agentum:agentum in the image, group-owned
+      # via fsGroup on the volume) are unwritable/unreadable to the Pod.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      # Without these, agentum starts racing postgres/clickhouse on a fresh
+      # install and its first sqlx pool acquisition fails outright ("pool
+      # timed out while waiting for an open connection") rather than
+      # retrying — the pod then restarts via CrashLoopBackOff until the
+      # dependencies happen to win the race. Reusing the postgres image
+      # (already pulled for the postgres Deployment) for both checks avoids
+      # any extra image pull.
+      initContainers:
+        - name: wait-for-postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h {{ include "lupid.componentName" (list $ "postgres") }} -p 5432 -U {{ .Values.postgres.user }}; do
+                echo "waiting for postgres..."
+                sleep 2
+              done
+        - name: wait-for-clickhouse
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z {{ include "lupid.componentName" (list $ "clickhouse") }} 8123; do
+                echo "waiting for clickhouse..."
+                sleep 2
+              done
+      containers:
+        - name: agentum
+          image: {{ include "lupid.agentumImage" . | quote }}
+          imagePullPolicy: {{ .Values.agentum.image.pullPolicy }}
+          ports:
+            - name: api
+              containerPort: {{ .Values.agentum.service.apiPort }}
+              protocol: TCP
+            - name: mcp
+              containerPort: {{ .Values.agentum.service.mcpPort }}
+              protocol: TCP
+            - name: mitm
+              containerPort: {{ .Values.agentum.service.mitmPort }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "lupid.componentName" (list $ "agentum") }}
+            - secretRef:
+                name: {{ include "lupid.componentName" (list $ "agentum") }}
+          {{- with .Values.agentum.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: api
+            initialDelaySeconds: {{ .Values.agentum.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.agentum.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.agentum.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.agentum.probes.startup.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: api
+            initialDelaySeconds: {{ .Values.agentum.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.agentum.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.agentum.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.agentum.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: api
+            initialDelaySeconds: {{ .Values.agentum.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.agentum.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.agentum.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.agentum.probes.readiness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.agentum.resources | nindent 12 }}
+          volumeMounts:
+            # Task K: Zitadel project/client ids (operator-token audiences).
+            # Only these two non-secret keys are projected — never the
+            # clientSecret or the service-account PAT. No subPath, so the
+            # kubelet refreshes the files once the setup Job patches them in.
+            - name: zitadel-audiences
+              mountPath: /var/run/agentum/zitadel
+              readOnly: true
+          {{- if .Values.agentum.persistence.enabled }}
+            - name: data
+              mountPath: /app/policies
+              subPath: policies
+            - name: data
+              mountPath: /app/certs
+              subPath: certs
+          {{- end }}
+      volumes:
+        - name: zitadel-audiences
+          secret:
+            secretName: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+            # The Secret starts empty (setup Job fills it) — missing keys are
+            # fine; the verifier skips absent files and rejects operator
+            # tokens until an audience is known (fail-closed).
+            optional: true
+            # Only the client id is an accepted operator audience (Task M).
+            items:
+              - key: clientId
+                path: clientId
+      {{- if .Values.agentum.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "lupid.componentName" (list $ "agentum") }}
+      {{- end }}

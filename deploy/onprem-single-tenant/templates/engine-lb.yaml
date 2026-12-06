@@ -1,0 +1,42 @@
+{{- /*
+Dedicated AWS load balancer for endpoint engines (e.g. the agentum-engine on the
+SRE agent VM). It exposes ONLY the agentum API routes an engine calls, through
+the engine-edge nginx allow-list (templates/engine-edge-*.yaml); every other
+path answers 403. Access is restricted at the AWS security-group level via
+loadBalancerSourceRanges. TLS terminates at the ELB with an ACM certificate and
+the ELB forwards plain TCP, so it does no HTTP rewriting and the engine's
+long-lived /api/v1/policy/stream passes untouched.
+*/ -}}
+{{- if .Values.engineLoadBalancer.enabled }}
+{{- $cert := required "engineLoadBalancer.certificateArn must be set — refusing to create a plaintext engine endpoint" .Values.engineLoadBalancer.certificateArn }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "engine-lb") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "engine-edge") | nindent 4 }}
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: {{ $cert | quote }}
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
+    service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "tcp"
+    service.beta.kubernetes.io/aws-load-balancer-ssl-negotiation-policy: {{ .Values.engineLoadBalancer.sslPolicy | default "ELBSecurityPolicy-TLS-1-2-2017-01" | quote }}
+    service.beta.kubernetes.io/aws-load-balancer-connection-idle-timeout: "3600"
+    {{- with .Values.engineLoadBalancer.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  type: LoadBalancer
+  {{- with .Values.engineLoadBalancer.sourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+  {{- fail "engineLoadBalancer.sourceRanges must be set — refusing to create an internet-open engine load balancer" }}
+  {{- end }}
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "engine-edge") | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: http
+      protocol: TCP
+{{- end }}

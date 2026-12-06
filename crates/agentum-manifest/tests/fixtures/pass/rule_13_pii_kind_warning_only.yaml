@@ -1,0 +1,16 @@
+# Historical name kept for fixture-discovery stability. Y03 Sub-A
+# migrated `PiiRule` from JSON-pointer + free-string mask to JSONPath +
+# typed `PiiMode`. Rule 13 is now an ERROR on invalid JSONPath; a valid
+# JSONPath rule produces zero issues at validation time.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  pii:
+    rules:
+      - tool: search
+        path: $.args.email
+        mode: hash

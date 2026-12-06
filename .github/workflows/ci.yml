@@ -1,0 +1,827 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # -----------------------------------------------------------------------
+  # Detect which path groups changed. Downstream Rust jobs key off these
+  # outputs so a single-crate touch doesn't re-run the whole workspace.
+  #
+  # `workspace` is the "force everything" signal — any change under it
+  # invalidates every matrix job because the Cargo graph is shared.
+  # -----------------------------------------------------------------------
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    # dorny/paths-filter lists PR files through the GitHub API; without
+    # pull-requests: read the default token gets "Resource not accessible by
+    # integration" on pull_request events and every downstream job is skipped.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      workspace: ${{ steps.filter.outputs.workspace }}
+      core_cache: ${{ steps.filter.outputs.core_cache }}
+      identity: ${{ steps.filter.outputs.identity }}
+      audit_compliance: ${{ steps.filter.outputs.audit_compliance }}
+      policy_sdk: ${{ steps.filter.outputs.policy_sdk }}
+      mcp_gateway: ${{ steps.filter.outputs.mcp_gateway }}
+      api: ${{ steps.filter.outputs.api }}
+      endpoint: ${{ steps.filter.outputs.endpoint }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      python: ${{ steps.filter.outputs.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            workspace:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - '.sqlx/**'
+              - '.github/workflows/ci.yml'
+              - 'migrations/**'
+            core_cache:
+              - 'crates/agentum-core/**'
+              - 'crates/agentum-cache/**'
+              - 'crates/agentum-scylla/**'
+            identity:
+              - 'crates/agentum-identity/**'
+              - 'crates/agentum-authn/**'
+              - 'crates/agentum-authz/**'
+              - 'crates/agentum-vault/**'
+              - 'crates/agentum-pdp/**'
+            audit_compliance:
+              - 'crates/agentum-audit/**'
+              - 'crates/agentum-compliance/**'
+              - 'crates/agentum-lifecycle/**'
+              - 'crates/agentum-dlp/**'
+              - 'crates/agentum-llm-filter/**'
+              - 'crates/agentum-llm-domains/**'
+            policy_sdk:
+              - 'crates/agentum-policy-dsl/**'
+              - 'crates/agentum-policy-bundle/**'
+              - 'crates/agentum-sdk/**'
+            mcp_gateway:
+              - 'crates/agentum-mcp/**'
+              - 'crates/agentum-gateway/**'
+              - 'crates/agentum-mitm-core/**'
+            api:
+              - 'crates/agentum-api/**'
+              - 'agentum-cli/**'
+            endpoint:
+              - 'crates/agentum-shield/**'
+              - 'crates/agentum-shield-proxy/**'
+              - 'crates/agentum-injector/**'
+              - 'crates/agentum-shield-tunnel-protocol/**'
+              - 'crates/agentum-local-ca/**'
+              - 'crates/agentum-ebpf-common/**'
+              - 'crates/agentum-ebpf-uprobe-common/**'
+              - 'crates/agentum-tls-probe-resolver/**'
+              - 'crates/agentum-mitm-core/**'
+            frontend:
+              - 'frontend/**'
+            python:
+              - 'sdk/python/**'
+
+  # -----------------------------------------------------------------------
+  # Sprint 2.6.3.2 — Verify AuditEventType enum ↔ docs/AUDIT_EVENT_TYPES.md
+  # manifest sync. Cheap shell script, no compilation.
+  # -----------------------------------------------------------------------
+  check-audit-event-types:
+    name: Audit event type manifest sync
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.audit_compliance == 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run check script
+        run: ./scripts/check-audit-event-types.sh
+
+  # -----------------------------------------------------------------------
+  # Cross-workspace cheap verification: `cargo check --workspace` catches
+  # cross-crate API breakage that per-group jobs below might miss. No DB
+  # services required; only runs on PRs that touched Rust.
+  #
+  # macOS is omitted — macos-latest is arm64 and ring v0.17 has compile
+  # assertion failures on Apple Silicon.
+  # -----------------------------------------------------------------------
+  rust-check-smoke:
+    name: Rust workspace check (smoke)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.identity == 'true' ||
+      needs.changes.outputs.audit_compliance == 'true' ||
+      needs.changes.outputs.policy_sdk == 'true' ||
+      needs.changes.outputs.mcp_gateway == 'true' ||
+      needs.changes.outputs.api == 'true' ||
+      needs.changes.outputs.endpoint == 'true'
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-check-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-check-
+
+      - name: cargo check --workspace
+        run: cargo check --workspace
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo fmt --all --check
+        run: cargo fmt --all -- --check
+
+  # -----------------------------------------------------------------------
+  # Shared service-container block: PostgreSQL, ClickHouse, and manual
+  # ScyllaDB. Different matrix jobs need different subsets of these —
+  # expressed per-job below — but the setup is the same wherever needed.
+  #
+  # Each group-specific job below uses only the services it needs; the
+  # per-group `cargo test -p <crate>` is the only cross-cutting difference.
+  # -----------------------------------------------------------------------
+
+  rust-core-cache:
+    name: Rust core + cache + scylla
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true'
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - name: Start ScyllaDB (fast developer mode)
+        run: |
+          docker run -d --name scylla -p 9042:9042 \
+            scylladb/scylla:latest \
+            --smp 1 --developer-mode 1 --memory 512M
+          echo "Waiting for ScyllaDB CQL port..."
+          for i in $(seq 1 30); do
+            docker exec scylla cqlsh localhost 9042 \
+              -e "SELECT now() FROM system.local" 2>/dev/null && break
+            echo "  attempt $i/30 — sleeping 5s"
+            sleep 5
+          done
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-core-cache-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-core-cache-
+
+      - name: cargo clippy
+        run: cargo clippy -p agentum-core -p agentum-cache -p agentum-scylla -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: cargo test -p agentum-core -p agentum-cache -p agentum-scylla
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+  rust-identity:
+    name: Rust identity + authn + authz + vault + pdp
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.identity == 'true'
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentum
+          POSTGRES_PASSWORD: agentum_secret
+          POSTGRES_DB: agentum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-identity-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-identity-
+
+      - name: cargo clippy
+        run: >
+          cargo clippy
+          -p agentum-identity -p agentum-authn -p agentum-authz
+          -p agentum-vault -p agentum-pdp
+          -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: >
+          cargo test
+          -p agentum-identity -p agentum-authn -p agentum-authz
+          -p agentum-vault -p agentum-pdp
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+          TEST_DATABASE_URL: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+
+  rust-audit-compliance:
+    name: Rust audit + compliance + lifecycle + dlp + llm-filter/domains
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.audit_compliance == 'true'
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentum
+          POSTGRES_PASSWORD: agentum_secret
+          POSTGRES_DB: agentum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      clickhouse:
+        image: clickhouse/clickhouse-server:24
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --query 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 15
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Apply ClickHouse schema
+        run: |
+          curl -sf "http://localhost:8123/" \
+            --data-urlencode "query=CREATE DATABASE IF NOT EXISTS agentum"
+          sed -n '/^CREATE TABLE/,$p' \
+            crates/agentum-audit/clickhouse_schema.sql | \
+            curl -sf "http://localhost:8123/" --data-binary @-
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-audit-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-audit-
+
+      - name: cargo clippy
+        run: >
+          cargo clippy
+          -p agentum-audit -p agentum-compliance -p agentum-lifecycle
+          -p agentum-dlp -p agentum-llm-filter -p agentum-llm-domains
+          -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: >
+          cargo test
+          -p agentum-audit -p agentum-compliance -p agentum-lifecycle
+          -p agentum-dlp -p agentum-llm-filter -p agentum-llm-domains
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+          TEST_DATABASE_URL: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+
+  rust-policy-sdk:
+    name: Rust policy-dsl + policy-bundle + sdk
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.policy_sdk == 'true'
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-policy-sdk-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-policy-sdk-
+
+      - name: cargo clippy
+        run: >
+          cargo clippy
+          -p agentum-policy-dsl -p agentum-policy-bundle -p agentum-sdk
+          -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: >
+          cargo test
+          -p agentum-policy-dsl -p agentum-policy-bundle -p agentum-sdk
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+  rust-mcp-gateway:
+    name: Rust mcp + gateway + mitm-core
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.mcp_gateway == 'true'
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentum
+          POSTGRES_PASSWORD: agentum_secret
+          POSTGRES_DB: agentum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-mcp-gateway-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-mcp-gateway-
+
+      - name: cargo clippy
+        run: >
+          cargo clippy
+          -p agentum-mcp -p agentum-gateway -p agentum-mitm-core
+          -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: >
+          cargo test
+          -p agentum-mcp -p agentum-gateway -p agentum-mitm-core
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+          TEST_DATABASE_URL: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+
+  rust-api:
+    name: Rust api (full stack)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.core_cache == 'true' ||
+      needs.changes.outputs.identity == 'true' ||
+      needs.changes.outputs.audit_compliance == 'true' ||
+      needs.changes.outputs.policy_sdk == 'true' ||
+      needs.changes.outputs.mcp_gateway == 'true' ||
+      needs.changes.outputs.api == 'true'
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentum
+          POSTGRES_PASSWORD: agentum_secret
+          POSTGRES_DB: agentum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      clickhouse:
+        image: clickhouse/clickhouse-server:24
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --query 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 15
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - name: Start ScyllaDB (fast developer mode)
+        run: |
+          docker run -d --name scylla -p 9042:9042 \
+            scylladb/scylla:latest \
+            --smp 1 --developer-mode 1 --memory 512M
+          echo "Waiting for ScyllaDB CQL port..."
+          for i in $(seq 1 30); do
+            docker exec scylla cqlsh localhost 9042 \
+              -e "SELECT now() FROM system.local" 2>/dev/null && break
+            echo "  attempt $i/30 — sleeping 5s"
+            sleep 5
+          done
+
+      - uses: actions/checkout@v4
+
+      - name: Apply ClickHouse schema
+        run: |
+          curl -sf "http://localhost:8123/" \
+            --data-urlencode "query=CREATE DATABASE IF NOT EXISTS agentum"
+          sed -n '/^CREATE TABLE/,$p' \
+            crates/agentum-audit/clickhouse_schema.sql | \
+            curl -sf "http://localhost:8123/" --data-binary @-
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-api-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-api-
+
+      - name: cargo clippy
+        run: cargo clippy -p agentum-api -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: cargo test -p agentum-api
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+          TEST_DATABASE_URL: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+
+  # -----------------------------------------------------------------------
+  # Endpoint-workstream crates — owned by the sibling engineer per §1b of
+  # SDK_AGENT_ONBOARDING_PLAN.md. Runs only on endpoint-path changes so
+  # webapp-workstream PRs never block on endpoint-specific compile state.
+  #
+  # `agentum-shield-proxy` is built on Linux CI where MITM deps compile;
+  # local macOS dev excludes it (ring assembler mismatch on Apple Silicon).
+  # -----------------------------------------------------------------------
+  rust-endpoint-smoke:
+    name: Rust endpoint (check + test)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      needs.changes.outputs.endpoint == 'true'
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-endpoint-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-endpoint-
+
+      - name: cargo clippy
+        run: >
+          cargo clippy
+          -p agentum-shield -p agentum-shield-proxy -p agentum-injector
+          -p agentum-shield-tunnel-protocol -p agentum-local-ca
+          -p agentum-ebpf-common -p agentum-ebpf-uprobe-common
+          -p agentum-tls-probe-resolver -p agentum-mitm-core
+          -- -D warnings
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      - name: cargo test
+        run: >
+          cargo test
+          -p agentum-shield -p agentum-shield-proxy -p agentum-injector
+          -p agentum-shield-tunnel-protocol -p agentum-local-ca
+          -p agentum-ebpf-common -p agentum-ebpf-uprobe-common
+          -p agentum-tls-probe-resolver -p agentum-mitm-core
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+  # -----------------------------------------------------------------------
+  # Branch-protection gate. Requires the matrix + smoke to finish green
+  # (or cleanly skip). This is the single status check to wire into
+  # branch protection so the rule stays stable as matrix layout evolves.
+  # -----------------------------------------------------------------------
+  rust-aggregator:
+    name: Rust matrix aggregator
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - changes
+      - rust-check-smoke
+      - rust-core-cache
+      - rust-identity
+      - rust-audit-compliance
+      - rust-policy-sdk
+      - rust-mcp-gateway
+      - rust-api
+      - rust-endpoint-smoke
+    steps:
+      - name: Verify all Rust jobs succeeded or were skipped
+        run: |
+          declare -A results=(
+            ["rust-check-smoke"]="${{ needs.rust-check-smoke.result }}"
+            ["rust-core-cache"]="${{ needs.rust-core-cache.result }}"
+            ["rust-identity"]="${{ needs.rust-identity.result }}"
+            ["rust-audit-compliance"]="${{ needs.rust-audit-compliance.result }}"
+            ["rust-policy-sdk"]="${{ needs.rust-policy-sdk.result }}"
+            ["rust-mcp-gateway"]="${{ needs.rust-mcp-gateway.result }}"
+            ["rust-api"]="${{ needs.rust-api.result }}"
+            ["rust-endpoint-smoke"]="${{ needs.rust-endpoint-smoke.result }}"
+          )
+          failed=0
+          for job in "${!results[@]}"; do
+            case "${results[$job]}" in
+              success|skipped) echo "ok    $job -> ${results[$job]}" ;;
+              *)               echo "FAIL  $job -> ${results[$job]}"; failed=1 ;;
+            esac
+          done
+          exit $failed
+
+  # -----------------------------------------------------------------------
+  # Python SDK: import check + unittest (unchanged from pre-0.5.1.2 layout).
+  # Runs only when Python or workspace-shared paths change.
+  # -----------------------------------------------------------------------
+  python-sdk:
+    name: Python SDK (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.python == 'true' ||
+      needs.changes.outputs.workspace == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install core SDK dependency
+        run: pip install requests
+
+      - name: Run Python unit tests
+        working-directory: sdk/python
+        run: python -m unittest discover -v tests
+
+  # -----------------------------------------------------------------------
+  # Frontend: type-check + lint + build (unchanged).
+  # Runs only when frontend paths change (or on push to main as safety).
+  # -----------------------------------------------------------------------
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.frontend == 'true' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: TypeScript type-check
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      # B5 (2026-07-11): the 156-file vitest suite (732 tests + vitest-axe a11y)
+      # previously ran in NO CI gate. Now blocking. `--retry=1` absorbs slow-runner
+      # variance only — a real failure fails both attempts (the suite is green x2
+      # locally; testTimeout is 20s per vitest.config.ts).
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test -- --retry=1
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+        env:
+          DASHBOARD_JWT_SECRET: "ci-placeholder-min-32-chars-xxxxxxxxxx"
+          AGENTUM_OPERATOR_SECRET: "0000000000000000000000000000000000000000000000000000000000000000"
+
+  # -----------------------------------------------------------------------
+  # Security audit: cargo-audit on Rust dependencies (unchanged).
+  # -----------------------------------------------------------------------
+  security-audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    needs: changes
+    if: >-
+      needs.changes.outputs.workspace == 'true' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Audit Rust dependencies
+        run: cargo audit

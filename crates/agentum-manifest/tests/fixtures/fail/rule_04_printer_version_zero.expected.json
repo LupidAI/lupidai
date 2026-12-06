@@ -1,0 +1,7 @@
+[
+  {
+    "code": "PrinterVersionNotPositiveInteger",
+    "severity": "Error",
+    "path": "/spec/runtime/printer_version"
+  }
+]

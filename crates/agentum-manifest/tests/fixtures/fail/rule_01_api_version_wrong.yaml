@@ -1,0 +1,7 @@
+apiVersion: lupid.dev/v9
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator

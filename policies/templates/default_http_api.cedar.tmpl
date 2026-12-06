@@ -1,0 +1,61 @@
+// Default HTTP-API starter template.
+//
+// This file is the canonical reference for path-gated HTTP policies
+// (SDK_E2E_DESIGN_DECISIONS.md §D3 / G2). It is intended to be copied
+// into a tenant's policy set and customized per route group; unlike
+// `default_observe_permit.cedar.tmpl`, it is NOT auto-applied by
+// `register_agent` — tenants opt in by installing a rendered copy via
+// `PUT /api/v1/policies/<agent_id>` or by editing in the dashboard.
+//
+// Substitutions the renderer should perform before installing:
+//   __AGENT_ID__       agent UUID (string)
+//   __RESOURCE_HOST__  target hostname, lowercased, no scheme, no path;
+//                      include port only if non-standard (e.g.
+//                      "api.internal:8443"). See D3 §Implementation notes.
+//   __PATH_GLOB__      Cedar `like` pattern (not regex). Leading slash is
+//                      required. Glob `*` matches any characters including
+//                      `/`. Examples:
+//                        "/api/orders/*"   any order endpoint
+//                        "/api/users/*/profile"
+//   __USER_EMAIL_SUFFIX__  e.g. "@example.com" — restricts the rule to
+//                          users whose session carries a matching email.
+//
+// Canonical shape (do not change without a deprecation cycle):
+//   action   = Agentum::Action::"http.<method_lowercase>"  (http.get, http.post, …)
+//   resource = Agentum::Resource::"<host>"                 (host only)
+//   context.path              : String   — full request path, no query
+//   context.user              : Record   — present only when session bound a user
+//   context.user.email        : String
+//   context.user.trust        : String   — "trusted" | "verified"
+//   context.session_id        : String
+//   context.trust_level       : String
+//   context.session_active    : Boolean
+
+// ──────────────────────────────────────────────────────────────────────
+// GET — browse-only access to the gated path prefix.
+// ──────────────────────────────────────────────────────────────────────
+permit(
+  principal == Agentum::Agent::"__AGENT_ID__",
+  action    == Agentum::Action::"http.get",
+  resource  == Agentum::Resource::"__RESOURCE_HOST__"
+) when {
+  context.path like "__PATH_GLOB__" &&
+  context has user &&
+  context.user.email like "*__USER_EMAIL_SUFFIX__"
+};
+
+// ──────────────────────────────────────────────────────────────────────
+// POST — write access. Stricter than GET: requires the session's user
+// record to be IdP-verified (context.user.trust == "verified"). Delete
+// this rule entirely if the agent is strictly read-only.
+// ──────────────────────────────────────────────────────────────────────
+permit(
+  principal == Agentum::Agent::"__AGENT_ID__",
+  action    == Agentum::Action::"http.post",
+  resource  == Agentum::Resource::"__RESOURCE_HOST__"
+) when {
+  context.path like "__PATH_GLOB__" &&
+  context has user &&
+  context.user.trust == "verified" &&
+  context.user.email like "*__USER_EMAIL_SUFFIX__"
+};

@@ -1,0 +1,70 @@
+[package]
+name = "agentum-audit"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[features]
+default = []
+# OPEN-33: WORM compliance anchoring to S3 Object Lock. Gated so the
+# default build graph stays lean (aws-sdk-s3 + aws-config pull a large
+# transitive tree). Enable with `--features s3-object-lock`.
+s3-object-lock = ["dep:aws-sdk-s3", "dep:aws-config"]
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+# ENG-5 — the lean endpoint audit shipper (endpoint::* + key_sealing) now lives
+# in this crate; re-exported at the original module paths so platform dependents
+# compile unchanged.
+agentum-audit-endpoint = { path = "../agentum-audit-endpoint" }
+agentum-audit-macros = { path = "../agentum-audit-macros" }
+agentum-identity = { path = "../agentum-identity" }
+agentum-identity-schema = { path = "../agentum-identity-schema" }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = "0.9"
+uuid = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+clickhouse = { workspace = true }
+# WS-14 — `futures::stream::iter(...).buffer_unordered(N)` for batch
+# agent_id → ProjectScope pre-resolution in the audit writer hot path.
+futures = { workspace = true }
+crossbeam-queue = { workspace = true }
+metrics = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+moka = { workspace = true }
+dashmap = { workspace = true }
+arc-swap = { workspace = true }
+ahash = { workspace = true }
+
+# ENG-5 — `flume` / `blake3` / `parking_lot` / `age` moved to
+# `agentum-audit-endpoint` along with the endpoint shipper + `key_sealing`. The
+# deps below are still used by the platform-side audit source (store, integrity,
+# erasure, keys).
+thiserror = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+zstd = "0.13"
+reqwest = { workspace = true, features = ["blocking"] }
+
+# Sprint 2.7.2.2 — external anchor backends
+# OPEN-33: S3 Object Lock anchor (WORM), feature-gated via `s3-object-lock`.
+aws-sdk-s3 = { workspace = true, optional = true }
+aws-config = { workspace = true, optional = true }
+
+# Sprint 2.7.2.3 — cold-tier AES-GCM-256 encryption
+aes-gcm = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+trybuild = { workspace = true }
+wiremock = "0.6"

@@ -1,0 +1,159 @@
+{{- $frontendBase := include "lupid.frontendPublicBase" $ }}
+{{- $zitadelSvc := include "lupid.componentName" (list $ "zitadel") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "lupid.selectorLabels" (list $ "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "frontend") | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "lupid.componentName" (list $ "frontend") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Image uid/gid is 1001 (frontend/Dockerfile: `adduser --system --uid 1001 nextjs`).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      initContainers:
+        # k8s-native replacement for docker-compose.yml's
+        # `depends_on: zitadel-setup: condition: service_completed_successfully`.
+        # V3b (2026-10): dropped registry.k8s.io/kubectl (23 HIGH fixable
+        # CVEs, and a whole extra image just to poll one Job's status) in
+        # favor of files/wait-for-job.py — a stdlib-only Python script that
+        # polls the same Kubernetes API `kubectl wait` would have, using the
+        # in-cluster ServiceAccount token (frontend-rbac.yaml's existing
+        # get/list/watch Role on this one named Job — unchanged, already
+        # minimal). Runs on zitadel.setup.image (the same image the
+        # zitadel-setup Job uses), so this adds no new image to the chart.
+        - name: wait-for-zitadel-setup
+          image: "{{ .Values.zitadel.setup.image.repository }}:{{ .Values.zitadel.setup.image.tag }}"
+          imagePullPolicy: {{ .Values.zitadel.setup.image.pullPolicy }}
+          command:
+            - python3
+            - /scripts/wait-for-job.py
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: JOB_NAME
+              value: "{{ include "lupid.zitadelSetupJobName" . }}"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "600"
+          volumeMounts:
+            - name: wait-script
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              memory: "64Mi"
+      containers:
+        - name: frontend
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: AGENTUM_API_INTERNAL_URL
+              value: "http://{{ include "lupid.componentName" (list $ "agentum") }}:{{ .Values.agentum.service.apiPort }}"
+            - name: NEXT_PUBLIC_API_BASE
+              value: {{ $frontendBase | quote }}
+            - name: AGENTUM_USERS_OVERRIDDEN
+              value: {{ .Values.frontend.usersOverridden | quote }}
+            - name: AUTH_TRUST_HOST
+              value: "true"
+            - name: NEXTAUTH_URL
+              value: {{ $frontendBase | quote }}
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "frontend") }}
+                  key: NEXTAUTH_SECRET
+            - name: AGENTUM_OPERATOR_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "frontend") }}
+                  key: AGENTUM_OPERATOR_SECRET
+            # ── Zitadel OIDC SSO ─────────────────────────────────────────
+            - name: ZITADEL_ISSUER
+              value: "{{ if .Values.zitadel.externalSecure }}https{{ else }}http{{ end }}://{{ .Values.zitadel.externalDomain }}:{{ .Values.zitadel.externalPort }}"
+            - name: ZITADEL_INTERNAL_URL
+              value: "http://{{ $zitadelSvc }}:8080"
+            # Populated by the zitadel-setup Job (see zitadel-credentials-secret.yaml).
+            # `optional: true` so the Pod can still start (Credentials-login path
+            # keeps working; SSO simply isn't configured yet) even if this
+            # Deployment is ever applied before the Job has run.
+            - name: ZITADEL_PROJECT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+                  key: projectId
+                  optional: true
+            - name: ZITADEL_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+                  key: clientId
+                  optional: true
+            - name: ZITADEL_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+                  key: clientSecret
+                  optional: true
+            - name: ZITADEL_SERVICE_ACCOUNT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+                  key: serviceAccountToken
+                  optional: true
+            # See values.yaml frontend.forwardOidcTokenToApi.
+            - name: AGENTUM_FORWARD_OIDC_TOKEN
+              value: {{ .Values.frontend.forwardOidcTokenToApi | toString | quote }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+      volumes:
+        - name: wait-script
+          configMap:
+            name: {{ include "lupid.componentName" (list $ "zitadel-setup-script") }}
+            defaultMode: 0o555

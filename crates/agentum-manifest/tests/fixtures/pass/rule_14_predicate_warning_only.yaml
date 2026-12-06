@@ -1,0 +1,13 @@
+# Rule 14 emits a Warning at MVP-1 (predicate lexer S2-F04 not yet shipped).
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  approval:
+    rules:
+      - id: rule_a
+        if: "count(diff_changes) > 0"
+        require: [security_lead]

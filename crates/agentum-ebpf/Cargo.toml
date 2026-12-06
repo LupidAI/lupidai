@@ -1,0 +1,50 @@
+[workspace]
+
+[package]
+name = "agentum-ebpf"
+version = "2.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# ─── Build requirements ───────────────────────────────────────────────────────
+# This crate compiles only on Linux with the BPF toolchain installed.
+#
+#   1. Install the BPF linker:
+#        cargo install bpf-linker
+#
+#   2. Add the BPF target:
+#        rustup target add bpfel-unknown-none
+#
+#   3. Build:
+#        cargo build --target bpfel-unknown-none -Z build-std=core \
+#                    --release --package agentum-ebpf
+#
+#   4. The compiled BPF ELF object is embedded by agentum-gateway via:
+#        include_bytes_aligned!("../../target/bpfel-unknown-none/release/agentum-ebpf")
+#
+# This crate is intentionally NOT listed in the workspace root Cargo.toml.
+# It is cross-compiled separately and the binary is treated as a build artifact.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[dependencies]
+aya-ebpf = "0.1"
+aya-log-ebpf = "0.1"
+agentum-ebpf-common = { path = "../agentum-ebpf-common", default-features = false }
+
+[[bin]]
+name = "agentum-ebpf"
+path = "src/main.rs"
+
+# `bpfel-unknown-none` is a no-std target. Recent nightly rustc rejects
+# the default `panic = "unwind"` strategy with
+# `error: unwinding panics are not supported without std`. BPF programs
+# must abort on panic (the verifier rejects unwinding anyway).
+[profile.release]
+panic = "abort"
+opt-level = 3
+codegen-units = 1
+lto = true
+
+[profile.dev]
+panic = "abort"
+opt-level = 3

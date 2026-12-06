@@ -1,0 +1,7 @@
+[
+  {
+    "code": "FrameworkRequiredForFrameworkHook",
+    "severity": "Error",
+    "path": "/spec/runtime/framework"
+  }
+]

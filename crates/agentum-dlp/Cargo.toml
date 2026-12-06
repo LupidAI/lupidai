@@ -1,0 +1,24 @@
+[package]
+name = "agentum-dlp"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# AI-specific data-loss prevention. Standalone crate so both
+# `agentum-gateway` (cloud MITM path) and `agentum-shield-proxy` (endpoint
+# MITM path) can classify + redact bodies without pulling each other's
+# operational deps. Kept intentionally small and dep-light — one regex
+# compile at construction, pure-function scan on the hot path.
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+hex = { workspace = true }
+blake3 = "1.5"
+# Used to emit `DlpFinding` audit events from any consumer.
+
+[dev-dependencies]
+# Golden-file style tests: positive + negative corpora.

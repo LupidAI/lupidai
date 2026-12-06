@@ -1,0 +1,19 @@
+[package]
+name = "agentum-llm-domains"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# Canonical seed + operator-extensible LLM API hostname matcher.
+# Shared between the cloud `agentum-gateway` (selects which CONNECT
+# tunnels to MITM) and the endpoint `agentum-shield-proxy` / Shield
+# discovery tooling (classifies outbound 443 connections).
+#
+# Extracted in sprint P.1a from `agentum-gateway/src/llm_domains.rs`
+# so `agentum-shield-proxy` and `agentum-shield` can reach the list
+# without depending on the whole `agentum-gateway` crate.
+
+[dependencies]
+
+[dev-dependencies]
+tempfile = "3"

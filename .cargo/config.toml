@@ -1,0 +1,52 @@
+# Agentum build configuration
+#
+# PERFORMANCE: portable AVX2 CPU baseline (x86-64-v3)
+# ───────────────────────────────────────────────────
+# `target-cpu=x86-64-v3` lets LLVM use AVX2/BMI2/FMA (Haswell 2013+ / AMD
+# Excavator 2015+), enabling:
+#
+#   • LLVM-autovectorised field arithmetic in curve25519-dalek (ed25519 batch
+#     verification — ~2-4× throughput vs. scalar baseline)
+#   • LLVM-autovectorised loops in regex-automata's DFA engine (PII scanning)
+#   • LLVM-autovectorised inner loops in aho-corasick (blocklist literal search)
+#
+# Why NOT `target-cpu=native`: native bakes in whatever the BUILD host has.
+# Endpoint release artifacts built on a newer laptop (e.g. Arrow Lake) then
+# SIGILL on older runtime CPUs — observed live: a GFNI `vgf2p8affineqb` in
+# yasna::GeneralizedTime::to_bytes crashed agentum-shield on an EC2 Xeon
+# Platinum 8259CL (Cascade Lake, AVX-512 but no GFNI). x86-64-v3 keeps the
+# AVX2 speedups while running on every x86_64 server/laptop from 2013 on.
+# Pin per-target so aarch64 (Graviton, Apple silicon) builds are unaffected.
+#
+# A single-host build that never ships binaries elsewhere may opt back in with
+#   RUSTFLAGS="-C target-cpu=native" cargo build …
+#
+# The `simd_backend` feature of curve25519-dalek v4 (which uses packed_simd2)
+# requires nightly Rust and is intentionally NOT activated here.
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# BPF targets: keep rustflags empty. An x86 CPU name (or `native`, which
+# LLVM resolves to e.g. `arrowlake`) is rejected by bpf-linker:
+#     Error: invalid value 'arrowlake' for '--cpu <CPU>': invalid CPU arrowlake
+# BPF has its own pseudo-CPUs ("generic" / "v1" / "v3") so host-feature
+# codegen doesn't apply anyway. Per-target override so crates in this
+# workspace cross-compiled to BPF inherit an empty rustflags vector.
+[target.bpfel-unknown-none]
+rustflags = []
+[target.bpfeb-unknown-none]
+rustflags = []
+
+# Faster linking on macOS (lld is available via the `lld` homebrew package).
+# If enabled, merge into the existing [target.x86_64-apple-darwin] table above.
+# Remove if lld is not installed.
+# [target.x86_64-apple-darwin]
+# linker = "clang"
+# rustflags = ["-C", "link-arg=-fuse-ld=lld"]

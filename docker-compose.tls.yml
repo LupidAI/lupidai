@@ -1,0 +1,85 @@
+# Production TLS overlay for docker-compose (Sprint 3.2).
+#
+# Apply with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#
+# What this overlay does:
+#   • Postgres        — forces SSL on the listener and mounts server certs.
+#                       Agentum should connect with `sslmode=verify-ca`.
+#   • ClickHouse      — adds an HTTPS listener on :8443 and disables the
+#                       cleartext :8123 binding from outside the container.
+#   • Redis           — switches to the TLS listener on :6380 (see comment
+#                       for the `--tls-port 6380` flag) and requires clients
+#                       to present certs. Set `redis_url=rediss://...` in
+#                       `agentum.yaml` + copy the CA into the agentum image.
+#   • ScyllaDB        — enables client-to-node encryption with a self-signed
+#                       CA baked into `./infra/tls/scylla/` (see README there).
+#
+# Prerequisites: place PEM-encoded CA + server cert + server key under
+#   ./infra/tls/postgres/   (server.crt, server.key, ca.crt)
+#   ./infra/tls/clickhouse/ (server.crt, server.key, ca.crt, dhparam.pem)
+#   ./infra/tls/redis/      (redis.crt, redis.key, ca.crt)
+#   ./infra/tls/scylla/     (scylla.crt, scylla.key, ca.crt)
+#
+# Mint a dev CA + leaf certs with `infra/tls/mint-dev-certs.sh` (self-signed,
+# suitable for local integration testing — DO NOT use in production).
+#
+# Agentum itself also needs the matching CA paths plumbed through
+# `agentum.yaml`:
+#
+#   postgres_url: "postgres://agentum:...@postgres:5432/agentum?sslmode=verify-ca&sslrootcert=/etc/agentum/tls/postgres-ca.crt"
+#   clickhouse_url: "https://agentum:...@clickhouse:8443"
+#   redis_url: "rediss://:<pw>@redis:6380?tls-ca-cert=/etc/agentum/tls/redis-ca.crt"
+#   (ScyllaDB — configure via the scylla-rust-driver TLS options in code.)
+
+services:
+  postgres:
+    command:
+      - "-c"
+      - "ssl=on"
+      - "-c"
+      - "ssl_cert_file=/etc/postgres-tls/server.crt"
+      - "-c"
+      - "ssl_key_file=/etc/postgres-tls/server.key"
+      - "-c"
+      - "ssl_ca_file=/etc/postgres-tls/ca.crt"
+    volumes:
+      - ./infra/tls/postgres:/etc/postgres-tls:ro
+
+  clickhouse:
+    # Bind the HTTPS port and stop exposing the plaintext 8123 externally.
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./infra/tls/clickhouse:/etc/clickhouse-server/certs:ro
+      - ./infra/clickhouse/config.d/tls.xml:/etc/clickhouse-server/config.d/tls.xml:ro
+
+  redis:
+    command: >
+      redis-server
+      --port 0
+      --tls-port 6380
+      --tls-cert-file /etc/redis-tls/redis.crt
+      --tls-key-file /etc/redis-tls/redis.key
+      --tls-ca-cert-file /etc/redis-tls/ca.crt
+      --tls-auth-clients yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+    ports:
+      - "127.0.0.1:6380:6380"
+    volumes:
+      - ./infra/tls/redis:/etc/redis-tls:ro
+
+  scylla:
+    command: >
+      --smp 2 --memory 1G --developer-mode 1
+      --client-encryption-options=enabled=true
+      --client-encryption-options=keyfile=/etc/scylla/tls/scylla.key
+      --client-encryption-options=certificate=/etc/scylla/tls/scylla.crt
+      --client-encryption-options=truststore=/etc/scylla/tls/ca.crt
+      --client-encryption-options=require_client_auth=true
+    volumes:
+      - ./infra/tls/scylla:/etc/scylla/tls:ro

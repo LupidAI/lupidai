@@ -1,0 +1,15 @@
+-- eP0e (ENGINE-TELEMETRY-REWORK-2026-06-19): per-tenant prompt-capture sampling.
+-- Spec: .claude/plan/issues/ENGINE-TELEMETRY-REWORK-2026-06-19.md
+--
+-- `prompt_capture_sample_rate` — the per-tenant fraction (0.0–1.0) of R22
+-- request-prompt CAPTURES to attach. Default (NULL) = "1.0" = capture all
+-- (owner decision 2026-06-19); high agent-user-volume tenants dial it down to
+-- shed R22's prompt-capture cost. Only the prompt-CAPTURE attach is sampled —
+-- decisions / governance / metadata events are UNAFFECTED.
+--
+-- Stored as AnyPool-safe TEXT (a stringified float, e.g. "0.5"), NOT a REAL /
+-- float column — sqlx::AnyPool cannot reliably decode a Postgres REAL/DOUBLE
+-- across the SQLite-test/Postgres-prod split, the same trap that drove
+-- prompt_capture_mode (198) and user_tier_vocab (197) to TEXT. Central parses
+-- the TEXT to f64, clamps to [0.0, 1.0], and defaults 1.0 on NULL/parse-fail.
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS prompt_capture_sample_rate TEXT;

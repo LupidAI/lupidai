@@ -1,0 +1,15 @@
+[package]
+name = "agentum-ebpf-common"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# This crate must be no_std-compatible so it can be used in both:
+#   - the BPF program (crates/agentum-ebpf, target: bpfel-unknown-none)
+#   - userspace gateway code (normal std target)
+[features]
+default = ["userspace"]
+# Enabled when compiling for normal (userspace) targets.
+userspace = []
+
+[dependencies]

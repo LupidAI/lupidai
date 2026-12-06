@@ -1,0 +1,15 @@
+# `customer_visible: true` paired with a non-empty `display` is the
+# canonical happy-path for the toggle UI.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: visible_cap
+      default_enabled: true
+      risk: low
+      customer_visible: true
+      display: "Visible capability"

@@ -1,0 +1,35 @@
+-- 155 — Add denormalized scope columns to `devices`.
+--
+-- Why:
+--   Two read paths SELECT `workspace_id` / `project_id` straight off the
+--   `devices` table but no migration ever added those columns, so on any
+--   database those queries abort with `column "workspace_id" does not
+--   exist`:
+--     * crates/agentum-api/src/background/device_state_sweep.rs:201
+--       (`SELECT device_id, tenant_id, workspace_id, project_id FROM
+--       devices ...`) — the 5-minute DeviceSilent sweep fails every tick.
+--     * crates/agentum-api/src/routes/launcher.rs:1012
+--       (`SELECT d.device_id, d.tenant_id, d.workspace_id, d.project_id
+--       ...`) — the heartbeat pre-state read for DeviceRecovered.
+--   Both feed the scope (tenant + workspace + project) into the audit /
+--   alert routing so a silent/recovered device can be addressed without a
+--   second lookup. The EV-BE-DEVICE-STATE-SWEEP code shipped (commit
+--   8a827eff) without its companion column migration; this closes that gap.
+--
+-- Type: `TEXT NULL` to match the rest of the `devices` table, which stores
+--   every id as TEXT (mig 034 — `tenant_id TEXT`, no FK; mig 150 comment
+--   documents the TEXT convention). Both Rust read sites decode these via
+--   `try_get::<Option<String>>(...).ok().flatten()`, so TEXT is the
+--   decode-safe match (a UUID column read as String via the sqlx `Any`
+--   driver would silently degrade to None).
+--
+-- Nullable + unbackfilled: the device enrol path persists the scope on the
+--   enrol token (launcher.rs:579 writes `workspace_id` / `project_id` onto
+--   the token row) and links the device via `enrol_token_id`, so existing
+--   rows legitimately carry NULL here until a future ticket denormalizes
+--   the token scope onto the device. NULL is the correct value today — the
+--   read sites already treat it as "no workspace/project scope, route by
+--   tenant".
+
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS workspace_id TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS project_id   TEXT;

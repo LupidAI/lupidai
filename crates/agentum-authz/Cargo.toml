@@ -1,0 +1,55 @@
+[package]
+name = "agentum-authz"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+# ENG-4 — sqlx-free Cedar primitives (advice parser, deny codes, declared-tools
+# fence, entity builder) were extracted here. `agentum-authz` re-exports every
+# moved symbol at its original path so the 12 existing dependents compile
+# unchanged.
+agentum-authz-core = { path = "../agentum-authz-core" }
+# R23 — the neutral policy model: `ToolDescriptor` (the schema overlay the
+# engine validates stored policies with reads descriptors from the database).
+agentum-policy-model = { workspace = true }
+agentum-identity-schema = { path = "../agentum-identity-schema" }
+cedar-policy = { workspace = true }
+jsonwebtoken = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+regex = { workspace = true }
+aho-corasick = { workspace = true }
+regex-automata = { workspace = true }
+once_cell = { workspace = true }
+dashmap  = { workspace = true }
+papaya   = { workspace = true }
+ahash = { workspace = true }
+arc-swap = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+hex = { workspace = true }
+futures = { workspace = true }
+crossbeam-queue = { workspace = true }
+metrics = { workspace = true }
+thiserror = { workspace = true }
+notify = { workspace = true }
+notify-debouncer-mini = { workspace = true }
+sha2 = { workspace = true }
+# Phase 1 of the Cedar policy storage migration (ADR-0009):
+# `PolicyStore` trait uses `#[async_trait]` for backend-agnostic async
+# methods. Already a workspace-level dep.
+async-trait = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+criterion = { version = "0.5", features = ["html_reports"] }
+proptest = "1"
+
+[[bench]]
+name = "policy_engine"
+harness = false

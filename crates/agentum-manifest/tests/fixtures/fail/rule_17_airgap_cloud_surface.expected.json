@@ -1,0 +1,7 @@
+[
+  {
+    "code": "AirgapRejectsCloudSurface",
+    "severity": "Error",
+    "path": "/spec/deploy/surfaces/0"
+  }
+]

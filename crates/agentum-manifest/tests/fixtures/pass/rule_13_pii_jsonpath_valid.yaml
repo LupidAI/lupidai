@@ -1,0 +1,23 @@
+# Y03 Sub-A: a manifest whose pii.field_rules use the canonical JSONPath
+# wire shape parses cleanly with zero validation errors.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  pii:
+    rules:
+      - tool: search
+        path: $.args.query
+        mode: hash
+      - tool: "*"
+        path: $.args.user.*
+        mode: mask
+      - tool: replace
+        path: $..email
+        mode: tokenize
+      - tool: search
+        path: $.tools[0].args.token
+        mode: drop

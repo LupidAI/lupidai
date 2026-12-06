@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Agentum Shield — macOS launchd template.
+
+  This file is a TEMPLATE. Do not copy it directly into
+  /Library/LaunchDaemons/. Use `install-shield.sh` which substitutes the
+  @PLACEHOLDER@ tokens below with the values you pass via --gateway,
+  --api-key, --proxy-port, --mcp-port, --binary, then writes the result
+  into /Library/LaunchDaemons/com.agentum.shield.plist with root:wheel
+  ownership and 0644 perms, and finally `launchctl load`s it.
+
+  Tokens (substituted at install time; `< >` in this comment is just doc
+  notation — the install script matches `@…@` only):
+    <BINARY>      absolute path to agentum-shield binary
+    <GATEWAY>     central gateway URL, e.g. https://agentum.corp:7071
+    <API_KEY>     operator API key for device enrollment
+    <PROXY_PORT>  proxy listen port (default 7070)
+    <MCP_PORT>    MCP gateway port (default 7072)
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.agentum.shield</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@AGENTUM_BINARY@</string>
+        <string>shield</string>
+        <string>--gateway</string>
+        <string>@AGENTUM_GATEWAY@</string>
+        <string>--api-key</string>
+        <string>@AGENTUM_API_KEY@</string>
+        <string>--proxy-port</string>
+        <string>@AGENTUM_PROXY_PORT@</string>
+        <string>--mcp-port</string>
+        <string>@AGENTUM_MCP_PORT@</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/var/log/agentum-shield.log</string>
+    <key>StandardErrorPath</key>
+    <string>/var/log/agentum-shield.log</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>RUST_LOG</key>
+        <string>agentum_shield=info</string>
+    </dict>
+</dict>
+</plist>

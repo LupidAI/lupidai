@@ -1,0 +1,7 @@
+[
+  {
+    "code": "EnrichmentWebhookNotHttps",
+    "severity": "Error",
+    "path": "/spec/enrichment/webhooks/0/url"
+  }
+]

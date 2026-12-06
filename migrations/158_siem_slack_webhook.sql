@@ -1,0 +1,21 @@
+-- Z11 / S01 — Slack sink (Incoming Webhooks).
+--
+-- Slack delivers via per-channel webhook URLs of the form
+-- `https://hooks.slack.com/services/T.../B.../...`. The trailing token segment
+-- is a long-lived bearer secret; anyone with the URL can post to that
+-- channel. We therefore AES-GCM encrypt the full URL at rest, keyed by the
+-- per-tenant credential encryptor and bound to AAD
+-- `siem:{tenant_id}:slack_webhook_url`.
+--
+-- The dispatcher (`agentum-lifecycle::siem::dispatcher::load_engine_for_tenant`)
+-- decrypts the column at send time and threads the plaintext through
+-- `SIEMConfig::endpoint_url` so the generic POST path can reach Slack.
+-- The plaintext URL is never logged or returned via GET handlers — only the
+-- "configured / not configured" boolean is exposed.
+--
+-- The column is nullable + additive; pre-Z11 rows continue to dispatch on
+-- their existing backend (Splunk/Sentinel/Wazuh/etc.) with no behaviour
+-- change. Selecting the `slack` backend without populating this column will
+-- cause the dispatcher to skip with a tracing warning rather than crash.
+
+ALTER TABLE siem_config ADD COLUMN IF NOT EXISTS slack_webhook_url_encrypted TEXT;

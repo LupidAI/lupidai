@@ -1,0 +1,503 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Agentum production-equivalent stack
+#
+# All four database tiers run by default — no profile flag required.
+# The agentum binary waits for PostgreSQL to be healthy before starting.
+#
+# Quick start:
+#   cp .env.example .env          # fill in AGENTUM_ENCRYPTION_KEY_HEX etc.
+#   docker-compose up -d          # builds images automatically on first run
+#
+# Required env vars (set in .env or shell before running):
+#   AGENTUM_ENCRYPTION_KEY_HEX   — 64 hex chars (openssl rand -hex 32)
+#   AGENTUM_CAPABILITY_SECRET_HEX — 64 hex chars
+#   AGENTUM_OPERATOR_SECRET_HEX  — 64 hex chars (must match frontend .env.local)
+#
+# Troubleshooting:
+#   * Postgres "bogus data in lock file 'postmaster.pid'" — fires when the
+#     container was killed without a clean shutdown (host reboot, OOM, force-kill).
+#     Recover with:
+#         docker compose down
+#         docker volume inspect agentum_postgres_data --format '{{.Mountpoint}}' \
+#           | xargs -I{} sudo rm -f {}/postmaster.pid
+#         docker compose up -d postgres
+#     If the volume is from a test run you don't care about, the nuclear option
+#     is `docker compose down -v` (drops ALL data — every tenant, every audit row).
+#   * agentum container exits 1 with a sqlx migration error after a rebase —
+#     `make migrate` is required when new NNN_*.sql files land. Run
+#     `docker compose run --rm agentum migrate` once before `up`.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  # ── Frontend: Next.js Dashboard ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        AGENTUM_API_INTERNAL_URL: "http://agentum:7071"
+        # Host-reachable central API base shown in the dashboard's device /
+        # engine install commands (`--gateway`). Inlined into the browser
+        # bundle at build time — setting it under `environment:` has no effect.
+        # Endpoints on other hosts need a URL they can reach (e.g. the VM's IP
+        # or a tunnel); localhost only works for same-host installs.
+        NEXT_PUBLIC_AGENTUM_PUBLIC_API_URL: "${AGENTUM_PUBLIC_API_URL:-http://localhost:7071}"
+      # type=inline embeds the build graph into the resulting image; subsequent
+      # `docker compose build` runs can reuse it without a separate cache store.
+      # When the active buildx builder is Docker Build Cloud, the cloud also
+      # provides its own automatic cache that survives across machines and runs.
+      cache_from:
+        - type=inline
+      cache_to:
+        - type=inline
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    # Load vars from env files. The example file provides working dev defaults
+    # (including bcrypt $ signs that env: blocks can't express). .env.local is
+    # optional — create it to override any value for your environment.
+    env_file:
+      - ./frontend/.env.local.example
+      - path: ./frontend/.env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      # Server-to-server rewrite target (runtime-evaluated, not baked in at build time).
+      # NEXT_PUBLIC_* vars are inlined by Next.js at build time and cannot be overridden
+      # at runtime — use this non-public var for the internal container hostname.
+      AGENTUM_API_INTERNAL_URL: "http://agentum:7071"
+      # Client-side API base — baked in at build time, points to the proxy (self).
+      NEXT_PUBLIC_API_BASE: "http://localhost:3000"
+      # Must match AGENTUM_OPERATOR_SECRET_HEX used by the Rust backend.
+      AGENTUM_OPERATOR_SECRET: "${AGENTUM_OPERATOR_SECRET_HEX:?set AGENTUM_OPERATOR_SECRET_HEX}"
+      # Enable auth in production — signals that data/dashboard-users.json has been
+      # reviewed and populated with real credentials (not the auto-bootstrapped defaults).
+      AGENTUM_USERS_OVERRIDDEN: "1"
+      # NextAuth v5: allow requests from the container hostname without CSRF mismatch.
+      # Required in Docker where the host header may differ from NEXTAUTH_URL.
+      AUTH_TRUST_HOST: "true"
+      # ── Zitadel OIDC SSO ─────────────────────────────────────────────────────
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET:-dev-only-nextauth-secret-change-in-production-min32c}"
+      # NEXTAUTH_URL controls the base URL NextAuth uses for callbacks and redirects.
+      # Override this env var when deploying to a non-localhost environment
+      # (e.g. NEXTAUTH_URL=https://dashboard.example.com docker compose up).
+      # With trustHost:true in auth.ts this is only needed for OAuth callback URLs,
+      # not for the UntrustedHost check — so any accessible hostname works here.
+      NEXTAUTH_URL: "${NEXTAUTH_URL:-http://localhost:3000}"
+      # ZITADEL_ISSUER must be the external URL so that JWT iss claims match.
+      # Zitadel's EXTERNALDOMAIN=localhost means all tokens contain iss=http://localhost:8080.
+      # ZITADEL_INTERNAL_URL tells instrumentation.ts how to reach Zitadel from inside Docker
+      # (it patches globalThis.fetch to route localhost:8080 → zitadel:8080 with Host: localhost:8080).
+      ZITADEL_ISSUER: "http://localhost:${ZITADEL_HOST_PORT:-8080}"
+      ZITADEL_INTERNAL_URL: "http://zitadel:8080"
+      # ZITADEL_PROJECT_ID, ZITADEL_CLIENT_ID, ZITADEL_CLIENT_SECRET, and
+      # ZITADEL_SERVICE_ACCOUNT_TOKEN are loaded at runtime from
+      # /app/data/zitadel-credentials.json (written by the zitadel-setup service).
+      # Override here only to connect to an external Zitadel instance.
+      # ZITADEL_PROJECT_ID: ""
+      # ZITADEL_CLIENT_ID: ""
+      # ZITADEL_CLIENT_SECRET: ""
+      # ZITADEL_SERVICE_ACCOUNT_TOKEN: ""
+    volumes:
+      # Mount user store so credentials persist across container rebuilds and
+      # changes made via the Settings UI are not lost on restart.
+      - ./frontend/data:/app/data
+    depends_on:
+      agentum:
+        condition: service_healthy
+      zitadel-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  agentum:
+    build:
+      context: .
+      cache_from:
+        - type=inline
+      cache_to:
+        - type=inline
+    restart: unless-stopped
+    ports:
+      - "7071:7071"   # REST API + Swagger UI
+      - "7070:7070"   # HTTPS MITM gateway proxy
+      - "7072:7072"   # MCP Identity Gateway
+    environment:
+      # ── Tier 1: PostgreSQL ──────────────────────────────────────────────────
+      AGENTUM__DATABASE_URL: "postgres://agentum:agentum_secret@postgres:5432/agentum"
+      # ── Tier 2: ClickHouse audit events ────────────────────────────────────
+      AGENTUM__CLICKHOUSE_URL: "http://agentum:agentum_secret@clickhouse:8123"
+      AGENTUM__CLICKHOUSE_DATABASE: "agentum"
+      # ── Tier 3: Redis L2 cache + JWT revocation ─────────────────────────────
+      AGENTUM__REDIS_URL: "redis://redis:6379"
+      # ── Tier 4: ScyllaDB hot-path sessions + leases ─────────────────────────
+      AGENTUM__SCYLLA_NODES: "scylla:9042"
+      AGENTUM__SCYLLA_KEYSPACE: "agentum"
+      # ── Secrets (supplied from host environment or .env file) ───────────────
+      AGENTUM__ENCRYPTION_KEY_HEX: "${AGENTUM_ENCRYPTION_KEY_HEX:?set AGENTUM_ENCRYPTION_KEY_HEX}"
+      AGENTUM__CAPABILITY_SECRET_HEX: "${AGENTUM_CAPABILITY_SECRET_HEX:?set AGENTUM_CAPABILITY_SECRET_HEX}"
+      AGENTUM__OPERATOR_SECRET_HEX: "${AGENTUM_OPERATOR_SECRET_HEX:?set AGENTUM_OPERATOR_SECRET_HEX}"
+      # PDPC-B2 service-principal credential for bundle/manifest pull (read via
+      # std::env AGENTUM_SERVICE_SECRET_HEX). MUST be cryptographically distinct
+      # from AGENTUM_OPERATOR_SECRET_HEX so a service credential can't be replayed
+      # as an operator credential (and vice-versa). Service pullers (pdp/shield/
+      # shield-proxy) sign with the same secret.
+      AGENTUM_SERVICE_SECRET_HEX: "${AGENTUM_SERVICE_SECRET_HEX:?set AGENTUM_SERVICE_SECRET_HEX}"
+      # PRE-S2-10 push-token signing key (HS256). Fall back to OPERATOR_SECRET_HEX
+      # in dev to avoid a second mandatory host env var; production deployments
+      # SHOULD set AGENTUM_PUSH_TOKEN_SECRET to a distinct 64-hex value.
+      AGENTUM_PUSH_TOKEN_SECRET: "${AGENTUM_PUSH_TOKEN_SECRET:-${AGENTUM_OPERATOR_SECRET_HEX}}"
+      # PRE-S2-10b OIDC issuer allowlist for revision-push token exchange.
+      AGENTUM_OIDC_ALLOWED_ISSUERS: "${AGENTUM_OIDC_ALLOWED_ISSUERS:-https://token.actions.githubusercontent.com}"
+      # ── Runtime ─────────────────────────────────────────────────────────────
+      AGENTUM__POLICIES_DIR: /app/policies/cedar
+      AGENTUM__CERTS_DIR: /app/certs
+      AGENTUM__GATEWAY_MODE: "enforce"
+      AGENTUM__GATEWAY_PORT: "7070"
+      AGENTUM__API_PORT: "7071"
+      AGENTUM__MCP_GATEWAY_PORT: "7072"
+      AGENTUM__HITL_TIMEOUT_SECONDS: "300"
+      AGENTUM__ACCESS_REVIEW_DAYS: "90"
+      # GR-14: this compose stack is the single-tenant demo and operates under
+      # the system tenant by design, so the HMAC system-tenant fence is opted
+      # out here (default FALSE = fence active for multi-tenant SaaS).
+      AGENTUM__ALLOW_SYSTEM_TENANT_OPERATORS: "1"
+      AGENTUM_CORS_ORIGIN: "http://localhost:3000"
+      AGENTUM_BIND_HOST: "0.0.0.0"
+      AGENTUM__LOG_LEVEL: "info"
+      RUST_LOG: "agentum=debug,agentum_gateway=debug,agentum_authz=debug,tower_http=info"
+      # H2 SSE LLM-filter integration. Defaults to off until the streaming
+      # UX is fully validated for every upstream + model combination we
+      # expect (Slice 3 backlog item #9). Override via host env to opt in:
+      #   AGENTUM__H2_LLM_FILTER=1 docker compose up -d agentum
+      AGENTUM__H2_LLM_FILTER: "${AGENTUM__H2_LLM_FILTER:-0}"
+      # Required by the `start` subcommand which reads DATABASE_URL directly
+      # (clap arg env = "DATABASE_URL") in addition to AGENTUM__DATABASE_URL.
+      DATABASE_URL: "postgres://agentum:agentum_secret@postgres:5432/agentum"
+    volumes:
+      - ./policies:/app/policies
+      - ./agentum.yaml:/app/agentum.yaml:ro
+      # G-G: persist the gateway's local CA across container restarts.
+      # Without this volume, `LocalCa::load_or_generate` re-creates the CA
+      # on every `docker compose up` and any client that already trusted
+      # the previous CA breaks (e.g. NODE_EXTRA_CA_CERTS bundles, browser-
+      # imported certs, sidecar trust stores). The named volume keeps the
+      # cert/key on stable storage so the CA is generated exactly once
+      # per environment and re-used until the volume is explicitly purged.
+      - agentum-certs:/app/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      scylla:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:7071/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  # ── Local PDP sidecar (L01–L09) ───────────────────────────────────────────
+  # Profile-gated: the PDP is per-agent (AGENTUM_AGENT_ID is mandatory,
+  # crates/agentum-pdp/src/config.rs:43) so it only becomes healthy after an
+  # agent exists. Bring it up after registering an agent:
+  #   AGENTUM_PDP_AGENT_ID=<agent-uuid> AGENTUM_PDP_TENANT_ID=<tenant-uuid> \
+  #     docker compose --profile pdp up -d pdp
+  # SDKs on the host then point at it:
+  #   AGENTUM_PDP_URL=http://localhost:7080 \
+  #   AGENTUM_PDP_SERVICE_TOKEN=<same value as below>
+  # NOTE: the R22 LLM reverse-proxy plane (:7081) is intentionally NOT
+  # enabled here — PDP_PROXY_LISTEN refuses non-loopback binds (ADR-0011,
+  # config.rs:207-222) and Docker port publishing cannot reach a
+  # loopback-bound listener inside the container. Run the PDP on-host for
+  # the proxy plane.
+  pdp:
+    build:
+      context: .
+      dockerfile: crates/agentum-pdp/Dockerfile
+      cache_from:
+        - type=inline
+      cache_to:
+        - type=inline
+    restart: unless-stopped
+    profiles: ["pdp"]
+    ports:
+      - "127.0.0.1:7080:7080"   # decision plane: /v1/authorize, /v1/health
+    environment:
+      AGENTUM_URL: "http://agentum:7071"
+      # Placeholder default keeps `docker compose config` valid; the PDP
+      # boots, warns, and retries sync until a real agent UUID is supplied
+      # (initial-sync failure is non-fatal — agentum-pdp/src/main.rs:127).
+      AGENTUM_AGENT_ID: "${AGENTUM_PDP_AGENT_ID:-00000000-0000-0000-0000-000000000000}"
+      AGENTUM_OPERATOR_EMAIL: "${AGENTUM_PDP_OPERATOR_EMAIL:-admin@lupid.local}"
+      AGENTUM_OPERATOR_ROLE: "operator"
+      AGENTUM_OPERATOR_TENANT: "${AGENTUM_PDP_TENANT_ID:-00000000-0000-0000-0000-000000000001}"
+      # Must match the Rust API's AGENTUM__OPERATOR_SECRET_HEX (same var).
+      AGENTUM_OPERATOR_SECRET: "${AGENTUM_OPERATOR_SECRET_HEX:?set AGENTUM_OPERATOR_SECRET_HEX}"
+      # L08: TCP is opt-in; the service token gates /v1/authorize on TCP.
+      PDP_LISTEN: "tcp://0.0.0.0:7080"
+      PDP_ALLOW_TCP: "1"
+      AGENTUM_PDP_SERVICE_TOKEN: "${AGENTUM_PDP_SERVICE_TOKEN:-dev-only-pdp-service-token}"
+      # No persistent policy cache in compose dev (GR-34: the disk cache is
+      # policy-text-only anyway; /var/lib/agentum is not writable by the
+      # image's non-root user).
+      PDP_POLICY_CACHE_DIR: ""
+      PDP_ENABLE_SSE: "true"
+      # ENG-7 / audit-shipper: the engine's agent-scoped audit key (x-api-key).
+      # Without it the heartbeat emitter and audit shipper fail-soft skip (no
+      # heartbeat → engine-health stays "never_heartbeated"; no audit shipping).
+      # The signed-EngineConfig enroll path supplies this via shared_creds; for
+      # the dev/compose PDP (operator-secret mode) set it to a DB-minted
+      # agent-scoped key. Empty by default (skip, unchanged behavior).
+      AGENTUM_AUDIT_API_KEY: "${AGENTUM_AUDIT_API_KEY:-}"
+    depends_on:
+      agentum:
+        condition: service_healthy
+
+  # ── Infrastructure services ─────────────────────────────────────────────────
+  # Ports below bind to 127.0.0.1 only. If you run PostgreSQL, Redis, or other
+  # services locally on the same ports, stop them first or remap via
+  # environment overrides (e.g., "127.0.0.1:15432:5432" for PostgreSQL).
+  #
+  # Production TLS: overlay `deploy/docker-compose.tls.yml` to enable TLS on
+  # every tier (PG verify-ca, CH HTTPS, Redis rediss://, Scylla client-to-node).
+  # Sprint 3.2 / docs/operations/production-hardening.md.
+  #
+  # ── Tier 1: PostgreSQL ──────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    # 1 GiB /dev/shm so parallel-query workers + many concurrent integration
+    # test schemas don't exhaust the 64 MiB docker default (dsm_impl.c "could
+    # not resize shared memory ... No space left on device"). PASS2 harness fix.
+    shm_size: "1g"
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agentum
+      POSTGRES_USER: agentum
+      POSTGRES_PASSWORD: agentum_secret
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Creates the 'zitadel' database on first run (idempotent — safe to keep)
+      - ./infra/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentum -d agentum"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # ── Tier 2: ClickHouse audit events ────────────────────────────────────────
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: agentum
+      CLICKHOUSE_USER: agentum
+      CLICKHOUSE_PASSWORD: agentum_secret
+    ports:
+      - "127.0.0.1:8123:8123"   # HTTP interface (used by Rust clickhouse crate)
+      - "127.0.0.1:9000:9000"   # Native TCP interface
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      # Auto-apply the Agentum audit schema on first start
+      - ./crates/agentum-audit/clickhouse_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  # ── Tier 3: Redis L2 cache + JWT revocation ─────────────────────────────────
+  # LICENCE: Redis 7.2.x is BSD-3-Clause. Redis 7.4 and later are dual
+  # RSALv2 / SSPLv1 (source-available, NOT OSI open source). The previous
+  # `redis:7-alpine` was a FLOATING tag that now resolves into the 7.4+ line,
+  # which would silently pull a source-available image into this stack. Pinned
+  # to the last BSD-3-Clause release series, by exact version AND by digest so
+  # the pin cannot drift.
+  #
+  # Compatibility: the only Redis commands this project issues are SET / GET /
+  # DEL / EXISTS / TTL / EXPIRE / PERSIST / SCAN / ZADD / INFO (see
+  # crates/agentum-cache/src/redis.rs and crates/agentum-authn/src/blocklist.rs)
+  # — all pre-7.0 commands, so 7.2 is functionally equivalent here. Nothing in
+  # the tree uses a 7.4-only command (HEXPIRE/HTTL/HGETEX/HGETDEL).
+  #
+  # If you need to move off this line, prefer Valkey (BSD-3-Clause, the
+  # community fork of Redis 7.2) over Redis >= 7.4.
+  redis:
+    image: redis:7.2.16-alpine@sha256:ccd6aa8d45ff3f033d6fa15b8cc1a50579f65c89f38cf9bb607a954c4f2128ed
+    restart: unless-stopped
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # ── Tier 4: ScyllaDB hot-path sessions + leases ─────────────────────────────
+  # NOTE: ScyllaDB takes ~2 minutes to start on first boot (start_period: 120s).
+  # The agentum service will wait for it before starting. This is expected.
+  #
+  # LICENCE: ScyllaDB Open Source 5.4.x is AGPL-3.0. This is a SEPARATE,
+  # unmodified image pulled at runtime — it is not linked into, bundled with, or
+  # distributed as part of this Apache-2.0 project, and this project talks to it
+  # only over the CQL wire protocol. Later ScyllaDB releases (6.x / 2025.x)
+  # moved to the source-available ScyllaDB Source Available License, so the
+  # floating tag is deliberately NOT used here.
+  #
+  # Pinned by exact version AND digest. `5.4` and `5.4.9` resolved to the same
+  # digest at pin time (both published 2024-07-11), so this pin is a functional
+  # no-op relative to the previous floating `5.4` tag. Multi-arch: linux/amd64 +
+  # linux/arm64.
+  scylla:
+    image: scylladb/scylla:5.4.9@sha256:93b06e308da821c929162b747b8293f12c46028be60ceb46daf3d1bc2fc7173a
+    restart: unless-stopped
+    # smp=2: 2 shards, memory=1G, developer-mode disables production safety checks for dev speed
+    command: --smp 2 --memory 1G --developer-mode 1
+    ports:
+      - "127.0.0.1:9042:9042"   # CQL native transport
+    volumes:
+      - scylla_data:/var/lib/scylla
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe cluster' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  # ── Zitadel Identity Provider ────────────────────────────────────────────────
+  # Provides OIDC/OAuth2 for human operator authentication.
+  # AI agent auth (Ed25519) is completely separate and NOT handled by Zitadel.
+  #
+  # Access admin console: http://localhost:${ZITADEL_HOST_PORT:-8080}
+  #
+  # Host port is ZITADEL_HOST_PORT (default 8080). Override it when 8080 is
+  # already taken on the host — the issuer, external port and setup Host
+  # header all follow it. It is baked into the instance on first init
+  # (start-from-init), so pick it BEFORE the zitadel_data volume is created.
+  # Default admin: admin@agentum.local / <ZITADEL_ADMIN_PASSWORD from .env>
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v2.65.0
+    command: "start-from-init --masterkey \"${ZITADEL_MASTERKEY:?ZITADEL_MASTERKEY is required. Generate with: openssl rand -hex 16}\" --tlsMode disabled"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ZITADEL_HOST_PORT:-8080}:8080"
+    environment:
+      # ── Database (shares existing postgres instance, separate 'zitadel' DB) ──
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: agentum
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: agentum_secret
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: agentum
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: agentum_secret
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      # ── External access (HTTP in dev — change EXTERNALSECURE to true + add TLS in prod) ──
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_EXTERNALPORT: "${ZITADEL_HOST_PORT:-8080}"
+      ZITADEL_EXTERNALDOMAIN: localhost
+      # ── First-run bootstrap (only applied on start-from-init, ignored on subsequent starts) ──
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: "Agentum System"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: "admin@agentum.local"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL: "admin@agentum.local"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: "Agentum"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: "Admin"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: "${ZITADEL_ADMIN_PASSWORD:-admin123#}"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      # Relax password complexity so simple passwords like admin123# are accepted.
+      # These are dev defaults — tighten for production.
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_MINLENGTH: "6"
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASUPPERCASE: "false"
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASLOWERCASE: "false"
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASNUMBER: "false"
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASSYMBOL: "false"
+      # Mark email as pre-verified so the user starts in USER_STATE_ACTIVE, not
+      # USER_STATE_INITIAL. Without this, the SSO login flow shows "Activate User"
+      # and asks for an email verification code instead of a password.
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
+      # ── Machine user for programmatic API access (bootstrap only) ──────────
+      # Creates the 'agentum-setup' service account with a PAT on first-run.
+      # The PAT is printed to Zitadel's stdout and captured by the zitadel-setup
+      # container via the Docker socket. Ignored on subsequent starts.
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: "agentum-setup"
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: "Agentum Setup Bot"
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # No Docker healthcheck: Zitadel is distroless (no shell/curl/wget).
+    # The built-in `zitadel ready` probe requires TLS; our dev setup uses plain HTTP.
+    # Liveness is verified via: curl http://localhost:8080/debug/healthz → "ok"
+    # No service depends_on Zitadel being "healthy", so this is safe for dev.
+    volumes:
+      - zitadel_data:/var/lib/zitadel
+
+  # ── Zitadel Auto-Setup ───────────────────────────────────────────────────────
+  # One-shot service: runs after Zitadel starts, idempotently creates project,
+  # roles, OIDC app, assigns admin@agentum.local to superadmin role, then writes
+  # frontend/data/zitadel-credentials.json and exits 0.
+  # The frontend service waits for this to complete before starting.
+  zitadel-setup:
+    image: python:3.11-slim
+    command: python /scripts/docker-zitadel-setup.py
+    restart: "no"
+    environment:
+      ZITADEL_URL: "http://zitadel:8080"
+      # Host header override: Zitadel validates the Host against ZITADEL_EXTERNALDOMAIN.
+      # When connecting via Docker service name we must spoof it to match.
+      ZITADEL_HOST: "localhost:${ZITADEL_HOST_PORT:-8080}"
+      # Optional: set ZITADEL_SETUP_PAT to provide a PAT directly (skips log parsing).
+      # On fresh deployments the PAT is auto-extracted from Zitadel's startup logs via
+      # the Docker socket. On subsequent runs it is read from zitadel-credentials.json.
+      ZITADEL_SETUP_PAT: "${ZITADEL_SETUP_PAT:-}"
+      DATA_DIR: "/app/data"
+      # Passed through so the setup script can defensively set the admin password
+      # (clears any pending password-reset events from the Zitadel event store).
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: "${ZITADEL_ADMIN_PASSWORD:-admin123#}"
+    volumes:
+      - ./scripts/docker-zitadel-setup.py:/scripts/docker-zitadel-setup.py:ro
+      - ./frontend/data:/app/data
+      # Docker socket (read-only): used to extract the Zitadel machine-user PAT
+      # from startup logs on the first `docker compose up` with empty volumes.
+      # Set DOCKER_SOCKET in .env if your Docker runtime uses a non-standard path
+      # (e.g., OrbStack on macOS: ~/.orbstack/run/docker.sock).
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      zitadel:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  clickhouse_data:
+  scylla_data:
+  redis_data:
+  zitadel_data:
+  # G-G: holds /app/certs (local CA cert + key). Persists across restarts.
+  agentum-certs:

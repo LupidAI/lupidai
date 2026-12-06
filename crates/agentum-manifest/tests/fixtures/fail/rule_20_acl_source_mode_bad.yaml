@@ -1,0 +1,10 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  acl_sources:
+    - name: bad_source
+      mode: telepathy

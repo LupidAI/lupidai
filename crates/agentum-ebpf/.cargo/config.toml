@@ -1,0 +1,24 @@
+# BPF target config — mirrors crates/agentum-ebpf-uprobe/.cargo/config.toml.
+#
+# `target-cpu=v3` pins to a portable BPF CPU class; without it rustc picks
+# the host CPU which on recent Intel (Arrowlake+) produces a name
+# bpf-linker rejects.
+#
+# `build.target = "bpfel-unknown-none"` lets `cargo build` work from this
+# crate dir without the user passing `--target` on the command line.
+#
+# Without a profile panic override, nightly + `-Z build-std=core` fails with
+# "unwinding panics are not supported without std"; force `panic = "abort"`
+# for both profiles so BPF programs have a valid panic strategy.
+
+[target.bpfel-unknown-none]
+rustflags = ["-C", "target-cpu=v3"]
+
+[build]
+target = "bpfel-unknown-none"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

@@ -1,0 +1,61 @@
+{{- if eq .Values.exposure.mode "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+  {{- with .Values.exposure.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.exposure.ingress.className }}
+  {{- if .Values.exposure.ingress.tls }}
+  tls:
+    {{- toYaml .Values.exposure.ingress.tls | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.exposure.ingress.frontendHost }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "lupid.componentName" (list $ "frontend") }}
+                port:
+                  number: {{ .Values.frontend.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "lupid.componentName" (list $ "agentum") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "agentum") | nindent 4 }}
+  {{- with .Values.exposure.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.exposure.ingress.className }}
+  {{- if .Values.exposure.ingress.tls }}
+  tls:
+    {{- toYaml .Values.exposure.ingress.tls | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.exposure.ingress.agentumHost }}
+      http:
+        paths:
+          # Only the REST API (:7071, Swagger included) is Ingress-routed —
+          # the gateway (:7070, MITM TLS) and MCP (:7072) ports are plain TCP
+          # protocols an HTTP Ingress can't terminate; reach those via
+          # `kubectl port-forward` or a TCP LoadBalancer/NodePort instead.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "lupid.componentName" (list $ "agentum") }}
+                port:
+                  number: {{ .Values.agentum.service.apiPort }}
+{{- end }}

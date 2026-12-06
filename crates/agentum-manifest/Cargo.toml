@@ -1,0 +1,35 @@
+[package]
+name = "agentum-manifest"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# S2-B01 — `agentum-manifest` crate skeleton. Pure scaffolding: provides the
+# workspace slot, module structure, and public surface that downstream
+# Spec 2 tickets (S2-C01 printer, S2-D01 parser+validator, S2-D04 state
+# machine) fill in. No business logic ships in this ticket.
+#
+# Canonical home for manifest YAML types and operations: parsing,
+# validation, canonical printing, diffing. Consumed by:
+#   - `agentum-revisions` — lifecycle state machine
+#   - `agentum-cli`       — `lupid revision push` validation
+#   - `agentum-api`       — revision install route
+# Spec: `.claude/plan/AGENT_MANIFEST_AND_REVISIONS.md`.
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_yaml = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+regex = { workspace = true }
+uuid = { workspace = true, features = ["serde"] }
+# AgentSchema is the `spec.identity_schema:` sub-block (renamed from
+# `TenantSchema` by PRE-S2-08 at commit `e58a73dd`).
+agentum-identity-schema = { path = "../agentum-identity-schema" }
+
+[dev-dependencies]
+# S3-18 — end-to-end parse test for auto-emitted capability permits.
+# Tests round-trip the printer output through `cedar_policy::PolicySet::from_str`
+# (the same path `agentum-authz::policy::validate_policy_syntax` uses) so any
+# malformed Cedar text shows up at unit-test time, not at install time.
+cedar-policy = { workspace = true }

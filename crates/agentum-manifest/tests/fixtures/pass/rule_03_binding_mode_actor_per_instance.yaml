@@ -1,0 +1,9 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: actor_per_instance
+    language: typescript
+    framework: cloudflare-agents

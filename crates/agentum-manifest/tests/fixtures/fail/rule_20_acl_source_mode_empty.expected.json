@@ -1,0 +1,7 @@
+[
+  {
+    "code": "AclSourceModeMismatch",
+    "severity": "Error",
+    "path": "/spec/acl_sources/0/mode"
+  }
+]

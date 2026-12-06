@@ -1,0 +1,104 @@
+[package]
+name = "agentum-shield-proxy"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# Shield endpoint data plane. Completely independent of agentum-gateway
+# (which serves the cloud/SDK role). The two share no source code; Shield's
+# data plane lives here so it can evolve without touching the cloud path.
+#
+# Responsibilities:
+#   • Accept eBPF-redirected TCP + explicit CONNECT on loopback (127.0.0.1 + [::1])
+#   • Peek TLS ClientHello for SNI
+#   • Resolve per-destination inspection policy (Passthrough / Mitm / OptinMitm)
+#   • On Passthrough: raw TCP splice to the real upstream (no MITM, no CA)
+#   • On Mitm (the default for hostname SNIs): terminate TLS with a per-session cert
+#     signed by Agentum's CA, run Gate 1/2/3, forward upstream
+#   • Emit TlsPassthroughAllowed / TlsPassthroughDenied audit events
+#     via the existing agentum-audit endpoint pipeline
+
+[[bin]]
+name = "agentum-shield-proxy"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+# HITL-GAP-08: observability counter for dropped `hitl_required` audit events
+# when DeviceContext is absent (standalone/test) so the deny stays visible.
+metrics = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+libc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# GR-06c: decode the daemon-verified `cedar_bundle_b64` from bundle.current.
+base64 = { workspace = true }
+# R05: RFC 3339 wall-clock `fetched_at` of the last-known-good record.
+# Already in this crate's graph via agentum-core / agentum-pdp.
+chrono = { workspace = true }
+
+# TLS MITM: accept client connections with local CA cert, connect upstream
+# with system roots.
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+rustls-native-certs = { workspace = true }
+webpki-roots = { workspace = true }
+
+# ENG-5 — the lean endpoint audit shipper (endpoint::* + key_sealing). Depends
+# directly on `agentum-audit-endpoint` so this engine binary does NOT pull
+# clickhouse / sqlx via the platform `agentum-audit` crate.
+agentum-audit-endpoint = { path = "../agentum-audit-endpoint" }
+
+# MITM body parser + MitmContext trait (shared with cloud gateway).
+agentum-mitm-core = { path = "../agentum-mitm-core" }
+agentum-local-ca = { path = "../agentum-local-ca" }
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+agentum-llm-domains = { path = "../agentum-llm-domains" }
+agentum-core = { path = "../agentum-core" }
+agentum-pdp = { path = "../agentum-pdp" }
+# R23: the neutral policy model — call meta and MCP hints for the endpoint's
+# tool-call descriptions, tool descriptors on the bundle wire.
+agentum-policy-model = { workspace = true }
+# PDPC-B3: decode AGENTUM_SERVICE_SECRET_HEX for the service-principal puller.
+hex = { workspace = true }
+# GR-06a: bundle mirror references the engine's `McpServerManifest` type.
+# Already transitive via agentum-pdp; named explicitly for bundle_fetch.
+agentum-policy-bundle = { path = "../agentum-policy-bundle" }
+reqwest = { workspace = true }
+arc-swap = { workspace = true }
+
+# P.3 — HTTP/2 MITM. h2 gives us the framing layer; http provides
+# Request / Response / HeaderMap that h2 speaks. Both are already
+# transitive deps (hyper pulls them in via reqwest), but pin here so
+# the crate declares its own contract.
+h2 = "0.4"
+http = "1"
+bytes = "1"
+futures = "0.3"
+ipnet = { workspace = true }
+url = { workspace = true }
+
+# R52 — content-address the originating agent binary (blake3 of
+# /proc/<pid>/exe) so central can find-or-create the agent_id. blake3 is
+# already pinned at 1.5 in agentum-audit + agentum-mitm-core; match it.
+# once_cell backs the process-wide (path, inode, mtime) → exec_hash cache
+# that keeps binary hashing off the per-event hot path.
+blake3 = "1.5"
+once_cell = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+# Receiver side of `AuditSink::new` — pattern-matching on the concrete
+# return type needs the flume re-export in the test binary. Audit deps
+# already pin flume 0.11 in `agentum-audit`; keep this matched.
+flume = "0.11"
+# H9 test: gzip-encode a synthetic H2 response body (same version mitm-core uses).
+flate2 = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# N2: open the Tier 1 ORIG_DEST maps pinned by the shield daemon.
+aya = "0.13"

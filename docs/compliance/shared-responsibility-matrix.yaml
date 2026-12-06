@@ -1,0 +1,1249 @@
+# Agentum — Shared Responsibility Matrix
+#
+# Machine-readable mapping of compliance controls to Agentum's platform
+# capabilities and the customer's operational responsibilities.
+#
+# responsible_party values:
+#   agentum  — Agentum's codebase/runtime fully satisfies the control;
+#              the customer does not need to configure anything.
+#   customer — Agentum provides no technical capability toward this control;
+#              the customer must satisfy it through their own program.
+#   shared   — Agentum ships the technical substrate; the customer must
+#              configure, operate, and produce evidence.
+#
+# evidence_location is a pointer into the Agentum codebase (file path, or
+# file:line when the anchor is stable) or a config path. Line numbers shift
+# as code evolves — prefer file-level citations for durable references.
+#
+# Validation:
+#   python3 -c "import json,yaml,jsonschema,sys; \
+#     jsonschema.validate( \
+#       yaml.safe_load(open('docs/compliance/shared-responsibility-matrix.yaml')), \
+#       json.load(open('docs/compliance/schema.json')) \
+#     ); print('OK')"
+
+version: "1.0.0"
+generated_by: "SDK_AGENT_ONBOARDING_PLAN.md §2.5.2.3"
+review:
+  last_reviewed: "2026-04-20"
+  reviewers: []  # To be signed off by ≥1 security-minded engineer per DoD
+  notes: "Controls below reflect the in-tree substrate as of the 2.5.2.3 landing."
+
+controls:
+
+  # ─── NIST 800-53 (AU-*, AC-*, IA-*, SC-*) ────────────────────────────────
+
+  - control_id: "NIST-AU-2"
+    framework: "NIST-800-53"
+    description: >-
+      Audit Events — Identify the types of events the system is capable of
+      logging and coordinate with other entities requiring audit-related
+      information.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Canonical AuditEvent schema with `AuditEventType` enum covering session
+      lifecycle, policy decisions, MCP tool calls, HITL approvals, admin key
+      mint/rotate/revoke, compliance profile changes, classification CRUD,
+      webhook delivery, revocation events, and tenant signup. Event catalog
+      whitelisted in `VALID_EVENT_TYPES` and exposed to the dashboard via
+      `frontend/lib/audit-event-types.ts`.
+    customer_must: >-
+      Review the event catalog, subscribe to the event types that support
+      the customer's internal monitoring and review requirements, and route
+      them to their SIEM via tenant webhooks or the `/api/v1/audit` query API.
+    evidence_location: "crates/agentum-core/src/models/audit.rs, crates/agentum-audit/src/flight_recorder.rs"
+
+  - control_id: "NIST-AU-3"
+    framework: "NIST-800-53"
+    description: >-
+      Content of Audit Records — Audit records contain information that
+      establishes what type of event occurred, when, where, the source, the
+      outcome, and the identity of any individuals or subjects associated.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Every `AuditEvent` carries `ts`, `tenant_id`, `agent_id`, `session_id`,
+      `actor`, `event_type`, `outcome`, `rule_id`, `resource_id`, `tool`,
+      `request_id`, `risk_score`, `user_id`, `user_email`, `user_trust`, and
+      a structured `detail` JSON field. `resource_id` and the user binding
+      triplet are plumbed through every emit site from Sprint 1.1.2/1.1.3.
+    customer_must: "None."
+    evidence_location: "crates/agentum-core/src/models/audit.rs"
+
+  - control_id: "NIST-AU-4"
+    framework: "NIST-800-53"
+    description: >-
+      Audit Storage Capacity — Allocate audit record storage capacity in
+      accordance with organizationally defined audit record storage
+      requirements.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Multi-tier audit storage substrate: PostgreSQL (hot), ClickHouse
+      (warm), with extension points for cold-tier S3 export. `FlightRecorder`
+      uses a bounded async channel (capacity 1024 with overflow DLQ counter
+      `agentum_audit_dlq_depth`) so a storage backend outage never blocks
+      the emit path.
+    customer_must: >-
+      Size PostgreSQL + ClickHouse storage for expected event volume, alert
+      on `agentum_audit_dlq_depth`, and configure a retention policy once
+      Sprint 2.5.3.1 lands the tiered retention engine.
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs, crates/agentum-audit/src/store.rs"
+
+  - control_id: "NIST-AU-5"
+    framework: "NIST-800-53"
+    description: >-
+      Response to Audit Logging Process Failures — Alert designated personnel
+      in the event of an audit logging process failure.
+    responsible_party: "shared"
+    agentum_provides: >-
+      DLQ counter metric `agentum_audit_dlq_depth` and the
+      `agentum_audit_integrity_write_failures_total` counter from
+      Sprint 2.5.1.4. All integrity/store failures are log-warn with
+      structured fields so log-based alerting can fire.
+    customer_must: >-
+      Configure alert rules in the customer's monitoring platform against
+      those counters; route via tenant webhooks to their paging system.
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs, crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "NIST-AU-6"
+    framework: "NIST-800-53"
+    description: >-
+      Audit Review, Analysis, and Reporting — Review and analyze system
+      audit records for indications of inappropriate or unusual activity.
+    responsible_party: "shared"
+    agentum_provides: >-
+      `GET /api/v1/audit` query route with filters for `event_type`,
+      `user_email`, `user_id`, `user_trust`, `resource_id`, `from`/`to`
+      time range. Dashboard `/audit` page renders a searchable event list
+      with clickable user/resource columns (Sprint 1.1.4). Tenant-scoped
+      webhooks stream events to an external SIEM in near-real-time
+      (Sprint 2.4.4).
+    customer_must: >-
+      Assign personnel to conduct periodic reviews; configure tenant
+      webhooks to ship events to the customer's SIEM.
+    evidence_location: "crates/agentum-api/src/routes/audit.rs, crates/agentum-api/src/tenant_webhooks.rs"
+
+  - control_id: "NIST-AU-8"
+    framework: "NIST-800-53"
+    description: >-
+      Time Stamps — Use internal system clocks to generate time stamps for
+      audit records.
+    responsible_party: "shared"
+    agentum_provides: >-
+      All `AuditEvent.ts` values are `DateTime<Utc>` set at emit time on
+      the Agentum process's clock. The integrity chain's canonical encoding
+      normalises to `ts.timestamp()` seconds (Sprint 2.5.1.4) for
+      deterministic hashing across ClickHouse's second-precision columns.
+    customer_must: >-
+      Ensure NTP/chrony is configured on the host running the Agentum
+      binary. For containerised deployments, Agentum's timestamps are only
+      as accurate as the container's clock.
+    evidence_location: "crates/agentum-core/src/models/audit.rs, crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "NIST-AU-9"
+    framework: "NIST-800-53"
+    description: >-
+      Protection of Audit Information — Protect audit information and audit
+      tools from unauthorized access, modification, and deletion.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Per-tenant hash-chain + Merkle-root integrity commitments written to
+      an append-only `audit_integrity` table (Sprint 2.5.1.4).
+      `GET /api/v1/audit/verify` walks the chain and returns the exact
+      `break_at` batch_id on tamper. RBAC restricts `/audit` read to
+      Viewer+, `DELETE /audit/prune` to Admin+, integrity rotation to
+      SuperAdmin.
+    customer_must: >-
+      Run `/audit/verify` on a schedule, alert on `valid: false`; restrict
+      PostgreSQL + ClickHouse database access to a minimal set of
+      operators; configure S3 / backup encryption at rest for archived
+      audit data.
+    evidence_location: "crates/agentum-audit/src/integrity.rs, crates/agentum-api/src/routes/audit.rs, migrations/053_audit_integrity.sql"
+
+  - control_id: "NIST-AU-10"
+    framework: "NIST-800-53"
+    description: >-
+      Non-Repudiation — Protect against an individual (or process) falsely
+      denying having performed a particular action.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      HMAC-masked `user_email`/`user_id` is per-tenant salted
+      (Sprint 2.5.1.2) so the same subject has a stable, non-forgeable
+      identity across events without revealing cleartext. Hash-chained
+      integrity + Merkle roots (Sprint 2.5.1.4) defeat post-hoc edits.
+    customer_must: "None."
+    evidence_location: "crates/agentum-audit/src/keys.rs, crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "NIST-AU-11"
+    framework: "NIST-800-53"
+    description: >-
+      Audit Record Retention — Retain audit records for a defined period
+      consistent with records retention policy.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Compliance profiles declare per-profile `retention_hot_days` +
+      `retention_cold_days` floors. HIPAA requires 2190 days (6 years);
+      profile-validation rejects overrides that reduce below the floor.
+      `DELETE /audit/prune` respects these floors.
+    customer_must: >-
+      Select an appropriate `compliance_profile` for the tenant; keep
+      ClickHouse + any cold-tier S3 bucket retention aligned with the
+      profile. Sprint 2.5.3.1 will deliver the automated tiered retention
+      engine.
+    evidence_location: "crates/agentum-compliance/src/profiles.rs, migrations/054_tenant_compliance.sql"
+
+  - control_id: "NIST-AU-12"
+    framework: "NIST-800-53"
+    description: >-
+      Audit Generation — Provide audit record generation capability for the
+      events and content defined in AU-2 and AU-3.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      `FlightRecorder::emit` + `emit_blocking` are called from every admin
+      route, gateway enforcer, session mint, policy evaluator, HITL
+      approver, and webhook dispatcher. The three-stage pipeline
+      (Sprint 2.5.1.1–2.5.1.3) runs inline PII scan → per-tenant masking
+      → store write on every event.
+    customer_must: "None."
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs, crates/agentum-audit/src/pipeline.rs"
+
+  - control_id: "NIST-AC-2"
+    framework: "NIST-800-53"
+    description: >-
+      Account Management — Manage information system accounts, including
+      establishing, activating, modifying, reviewing, disabling, and
+      removing accounts.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Operator CRUD routes + 4-tier role hierarchy (Viewer → Operator →
+      Admin → SuperAdmin) in `middleware/auth.rs`. API key lifecycle
+      covers mint, rotate (with grace window), revoke. Credential rotator
+      + access reviewer + orphan agent cleanup in `agentum-lifecycle`.
+    customer_must: >-
+      Define internal account-review cadence; run the orphan access
+      reviewer; revoke operators on role change / offboarding; rotate API
+      keys on a regular cycle.
+    evidence_location: "crates/agentum-api/src/routes/operators.rs, crates/agentum-api/src/routes/admin_keys.rs, crates/agentum-lifecycle/src"
+
+  - control_id: "NIST-AC-3"
+    framework: "NIST-800-53"
+    description: >-
+      Access Enforcement — Enforce approved authorizations for logical
+      access to the system.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Cedar-based policy engine (`PolicyEngine::run_cedar`) gates every
+      agent action. Per-agent policies are evaluated by the gateway before
+      any outbound HTTP or MCP tool call. `require_role` +
+      `require_agent_scope_match` guards on every admin route.
+    customer_must: "None (authorisation enforcement is always on)."
+    evidence_location: "crates/agentum-authz/src/policy.rs, crates/agentum-api/src/middleware/auth.rs, crates/agentum-mcp/src/gateway.rs"
+
+  - control_id: "NIST-AC-5"
+    framework: "NIST-800-53"
+    description: >-
+      Separation of Duties — Separate duties of individuals to reduce the
+      risk of malevolent activity without collusion.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Policy-proposal workflow (Sprint 2.1) with anti-self-approval check:
+      `approve_proposal` rejects when `op.email == proposed_by`. Tenant
+      feature flag `require_policy_proposal` forces direct `PUT /policies`
+      through the proposal queue, enforcing two-operator review.
+      Multi-approver HITL (Sprint 1.5.10) supports `required_approvals > 1`
+      with per-approver DB row uniqueness.
+    customer_must: >-
+      Turn on `require_policy_proposal` for tenants needing dual control;
+      assign distinct Operator (proposer) vs Admin (approver) operators.
+    evidence_location: "crates/agentum-api/src/routes/policy_proposals.rs, crates/agentum-authz/src/hitl.rs"
+
+  - control_id: "NIST-AC-6"
+    framework: "NIST-800-53"
+    description: >-
+      Least Privilege — Employ the principle of least privilege, allowing
+      only authorized accesses necessary to accomplish assigned tasks.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Scoped API keys (Sprint 1.2.2) with `agent_scope`, `scope_features`,
+      `ip_allow_cidrs`, `expires_at` all enforced on every authenticated
+      request. `agent_scope: "__SELF__"` minted by `admin.bootstrap` binds
+      a runtime key to exactly one agent. Admin cannot mint SuperAdmin
+      keys; cross-tenant mint returns 403.
+    customer_must: >-
+      Mint scoped keys per-agent (use `--agent` + `--scope-features`); set
+      `--expires-in` on CI keys; populate `--ip-allow` for long-lived
+      service credentials.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-api/src/routes/admin_keys.rs"
+
+  - control_id: "NIST-AC-7"
+    framework: "NIST-800-53"
+    description: >-
+      Unsuccessful Logon Attempts — Enforce a limit on consecutive invalid
+      logon attempts.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Rate-limiter middleware (`rate_limit::SignupRateLimiter` /
+      `AuthRateLimiter`) with per-IP governor quota. Signup endpoint caps
+      at 5/hour/IP.
+    customer_must: >-
+      Deploy behind a WAF or reverse proxy for IP-aware rate limiting;
+      configure `auth_rate_limit_per_minute` in `agentum.yaml`.
+    evidence_location: "crates/agentum-api/src/rate_limit.rs, crates/agentum-api/src/routes/signup.rs"
+
+  - control_id: "NIST-AC-12"
+    framework: "NIST-800-53"
+    description: >-
+      Session Termination — Automatically terminate user sessions after
+      organizationally defined conditions.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Session JWTs carry a hard expiration; `RevocationBlocklist`
+      (agentum-authn) provides immediate cross-node revocation via
+      PG LISTEN/NOTIFY (Sprint 2.2.1) + optional Redis pubsub fallback
+      (Sprint 2.2.2). Kill-switch route (`POST /agents/:id/kill`)
+      quarantines + revokes all active JTIs for an agent.
+    customer_must: "None."
+    evidence_location: "crates/agentum-authn/src/blocklist.rs, crates/agentum-api/src/routes/agents.rs"
+
+  - control_id: "NIST-IA-2"
+    framework: "NIST-800-53"
+    description: >-
+      Identification and Authentication (Organizational Users) — Uniquely
+      identify and authenticate organizational users.
+    responsible_party: "shared"
+    agentum_provides: >-
+      HMAC-signed `X-Agentum-Operator` header carrying operator email +
+      role, verified against tenant's shared secret; per-tenant JWKS-based
+      IdP verification for end-user identity (`tenant_idp.rs` +
+      `agentum-identity` UserTokenVerifier).
+    customer_must: >-
+      Configure a tenant IdP (OIDC/SAML) and ensure the JWKS URI is
+      reachable; protect the Agentum operator secret in a vault; use
+      unique operator emails per human.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-api/src/routes/tenant_idp.rs, crates/agentum-identity/src"
+
+  - control_id: "NIST-IA-5"
+    framework: "NIST-800-53"
+    description: >-
+      Authenticator Management — Manage information system authenticators
+      by verifying identity, establishing content, and changing defaults.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Argon2 password hashing for operator passwords; Argon2 + SHA-256
+      fingerprint index for API keys (Sprint `production-readiness` patch).
+      Admin key rotation endpoint with 24h grace window and preserved
+      scope/CIDR/features. Per-tenant HMAC salt rotation
+      (Sprint 2.5.1.2) invalidates old correlation.
+    customer_must: >-
+      Rotate admin keys and tenant HMAC salts on the customer's cadence;
+      require strong passwords for operators; set `--expires-in` on CI
+      keys.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-api/src/routes/admin_keys.rs, crates/agentum-api/src/routes/tenant_audit_keys.rs"
+
+  - control_id: "NIST-IA-8"
+    framework: "NIST-800-53"
+    description: >-
+      Identification and Authentication (Non-Organizational Users) —
+      Uniquely identify and authenticate non-organizational users.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Session start accepts three user-binding modes: `trusted`,
+      `verified` (JWT re-verified server-side against tenant IdP's JWKS),
+      `service` (Sprint 1.3.6 for non-human service-to-service identity).
+      `context.user.trust` is plumbed into every Cedar decision.
+    customer_must: >-
+      Configure tenant IdP or service identity source; use the
+      `verified` binding for end-user flows.
+    evidence_location: "crates/agentum-api/src/routes/sessions.rs, crates/agentum-identity/src"
+
+  - control_id: "NIST-SC-7"
+    framework: "NIST-800-53"
+    description: >-
+      Boundary Protection — Monitor and control communications at external
+      boundaries and key internal boundaries.
+    responsible_party: "shared"
+    agentum_provides: >-
+      MCP gateway (:7072) terminates + re-initiates every outbound MCP
+      call, enforcing declared-tools boundary + Cedar policy. MITM HTTPS
+      proxy (:7070) for agents that can't speak MCP, with per-tenant
+      certificate authority. SSRF-blocklist on OpenAPI import + webhook
+      URLs.
+    customer_must: >-
+      Deploy the gateway/MITM ports behind firewall rules that restrict
+      which agents reach them; use `ip_allow_cidrs` on keys to pin
+      callers.
+    evidence_location: "crates/agentum-mcp/src/gateway.rs, crates/agentum-mitm-core/src/lib.rs, crates/agentum-api/src/routes/policies.rs"
+
+  - control_id: "NIST-SC-8"
+    framework: "NIST-800-53"
+    description: >-
+      Transmission Confidentiality and Integrity — Protect the
+      confidentiality and integrity of transmitted information.
+    responsible_party: "shared"
+    agentum_provides: >-
+      TLS termination via rustls in the MCP gateway and MITM proxy;
+      outbound HTTPS to customer APIs retains end-to-end TLS; webhook
+      deliveries use HMAC-SHA256 signatures on every outbound payload.
+    customer_must: >-
+      Run Agentum behind a TLS-terminating reverse proxy in production
+      (Nginx/Caddy/ALB); verify webhook signatures on receivers.
+    evidence_location: "crates/agentum-mcp/src/gateway.rs, crates/agentum-api/src/webhooks.rs, crates/agentum-api/src/tenant_webhooks.rs"
+
+  - control_id: "NIST-SC-12"
+    framework: "NIST-800-53"
+    description: >-
+      Cryptographic Key Establishment and Management — Establish and
+      manage cryptographic keys for required cryptography in accordance
+      with NIST standards.
+    responsible_party: "shared"
+    agentum_provides: >-
+      AES-256-GCM root key loaded from `agentum.yaml` (or env); per-tenant
+      DEK wrapped by the root key (Sprint 2.5.1.2); `rotate()` endpoint
+      bumps `dek_version`; external-secrets backends (AWS Secrets Manager,
+      HashiCorp Vault, Azure Key Vault) via `CredentialProvider` trait
+      (Sprint 2.4.6).
+    customer_must: >-
+      Store the root encryption key in a KMS or secrets manager; rotate
+      tenant DEKs via `POST /admin/tenant-audit-keys/:id/rotate` per the
+      customer's crypto-management policy.
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-audit/src/keys.rs, crates/agentum-api/src/routes/tenant_audit_keys.rs"
+
+  - control_id: "NIST-SC-13"
+    framework: "NIST-800-53"
+    description: >-
+      Cryptographic Protection — Implement cryptographic mechanisms in
+      accordance with applicable federal laws, executive orders, directives,
+      regulations, policies, standards, and guidelines.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      SHA-256 for audit canonical hashing + Merkle roots; HMAC-SHA-256
+      for webhook signatures and per-tenant user-email masking;
+      AES-256-GCM for credential encryption; Argon2 for password + API-key
+      hashing. All primitives via RustCrypto crates.
+    customer_must: "None (algorithms are hard-wired)."
+    evidence_location: "crates/agentum-audit/src/integrity.rs, crates/agentum-audit/src/pipeline.rs, crates/agentum-identity/src/crypto.rs"
+
+  - control_id: "NIST-SC-28"
+    framework: "NIST-800-53"
+    description: >-
+      Protection of Information at Rest — Protect the confidentiality and
+      integrity of information at rest.
+    responsible_party: "shared"
+    agentum_provides: >-
+      API key hashes + operator password hashes + MCP-server OAuth secrets
+      + MCP external-credential refs all AES-256-GCM encrypted at
+      application layer before DB write. Audit `user_email`/`user_id`
+      HMAC-masked per-tenant at storage time.
+    customer_must: >-
+      Enable full-disk encryption on PG/ClickHouse hosts; enable
+      server-side encryption on S3 buckets used for cold storage; use a
+      KMS-backed root key rather than a file-based secret.
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-mcp/src/server_store.rs, crates/agentum-audit/src/pipeline.rs"
+
+  # ─── HIPAA §164.312 (Security Rule — Technical Safeguards) ───────────────
+
+  - control_id: "HIPAA-164.312(a)(1)"
+    framework: "HIPAA"
+    description: >-
+      Access Control — Implement technical policies and procedures for
+      electronic information systems that maintain ePHI to allow access
+      only to those persons or software programs that have been granted
+      access rights.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Cedar-based per-agent policy engine; role-based admin RBAC;
+      scoped API keys binding a runtime credential to exactly one agent.
+      `compliance_profile: "hipaa"` forces resource_id to be required on
+      every audit event (per HIPAA §164.312 audit coverage).
+    customer_must: >-
+      Set `compliance_profile: "hipaa"` on tenants handling ePHI; author
+      Cedar policies that enumerate permitted tools/resources per agent;
+      review operator roles quarterly.
+    evidence_location: "crates/agentum-compliance/src/profiles.rs, crates/agentum-authz/src/policy.rs"
+
+  - control_id: "HIPAA-164.312(a)(2)(i)"
+    framework: "HIPAA"
+    description: >-
+      Unique User Identification — Assign a unique name and/or number for
+      identifying and tracking user identity.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Per-tenant HMAC-salted `user_email`/`user_id` masking ensures a
+      subject has a stable non-forgeable identity across audit events.
+      `UserTrust::{Trusted, Verified, Service}` carries the provenance of
+      the user binding into Cedar decisions.
+    customer_must: >-
+      Issue unique IdP accounts per human; do not share operator accounts;
+      use `verified` user binding on end-user flows so the subject
+      identity is JWKS-verified.
+    evidence_location: "crates/agentum-audit/src/keys.rs, crates/agentum-api/src/routes/sessions.rs"
+
+  - control_id: "HIPAA-164.312(a)(2)(iii)"
+    framework: "HIPAA"
+    description: >-
+      Automatic Logoff — Implement electronic procedures that terminate an
+      electronic session after a predetermined time of inactivity.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Session JWT hard expiration; RevocationBlocklist for immediate
+      revocation; `expires_at` column on `api_keys` enforced on every
+      authenticated request.
+    customer_must: >-
+      Set short `session_ttl_seconds` in `agentum.yaml`; set
+      `--expires-in` on runtime keys; configure dashboard idle-timeout
+      via the reverse proxy (Agentum does not run a dashboard-side
+      inactivity timer).
+    evidence_location: "crates/agentum-api/src/routes/sessions.rs, crates/agentum-authn/src/blocklist.rs"
+
+  - control_id: "HIPAA-164.312(a)(2)(iv)"
+    framework: "HIPAA"
+    description: >-
+      Encryption and Decryption — Implement a mechanism to encrypt and
+      decrypt ePHI.
+    responsible_party: "shared"
+    agentum_provides: >-
+      AES-256-GCM at-rest encryption for credentials + external-secret
+      references; per-tenant DEK wrapped by root CredentialEncryptor
+      (Sprint 2.5.1.2); `MaskingMode::Encrypt` roadmap for PHI fields
+      in audit detail.
+    customer_must: >-
+      Store the root encryption key in a KMS; enable full-disk encryption
+      on PG/ClickHouse hosts; do not log PHI in agent tool-call
+      arguments (classification pipeline will mask, but defence-in-depth
+      is the customer's program).
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-audit/src/keys.rs"
+
+  - control_id: "HIPAA-164.312(b)"
+    framework: "HIPAA"
+    description: >-
+      Audit Controls — Implement hardware, software, and/or procedural
+      mechanisms that record and examine activity in information systems
+      that contain or use ePHI.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Append-only audit log with hash chaining + Merkle-root commitments
+      (Sprint 2.5.1.4); per-tenant masking pipeline with HIPAA profile
+      defaults to `Encrypt` on PHI-class fields; 6-year retention floor
+      enforced by the compliance profile; `GET /audit/verify` tamper
+      detection.
+    customer_must: >-
+      Configure `compliance_profile: "hipaa"`; ensure `resource_id` is
+      populated in audit events (HIPAA profile makes this a required
+      field); review audit logs periodically via the `/audit` dashboard
+      or SIEM integration.
+    evidence_location: "crates/agentum-audit/src/pipeline.rs, crates/agentum-audit/src/integrity.rs, crates/agentum-audit/src/flight_recorder.rs"
+
+  - control_id: "HIPAA-164.312(c)(1)"
+    framework: "HIPAA"
+    description: >-
+      Integrity — Implement policies and procedures to protect ePHI from
+      improper alteration or destruction.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Append-only `audit_events` table; hash chain + Merkle root per
+      batch in `audit_integrity`; any post-hoc UPDATE to an event row or
+      integrity row surfaces as `valid: false` with a `break_at` batch_id
+      on `GET /audit/verify`.
+    customer_must: >-
+      Restrict direct DB write access; run `/audit/verify` on a schedule
+      and alert on tamper.
+    evidence_location: "crates/agentum-audit/src/integrity.rs, migrations/053_audit_integrity.sql"
+
+  - control_id: "HIPAA-164.312(c)(2)"
+    framework: "HIPAA"
+    description: >-
+      Mechanism to Authenticate ePHI — Implement electronic mechanisms to
+      corroborate that ePHI has not been altered or destroyed in an
+      unauthorized manner.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      SHA-256 canonical event hashing with `ts` normalised to seconds +
+      `risk_score` to fixed precision + detail JSON deterministically
+      serialised; per-batch Merkle roots commit to the exact event-ID set
+      (via `event_ids` column) for unambiguous re-verification.
+    customer_must: "None."
+    evidence_location: "crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "HIPAA-164.312(d)"
+    framework: "HIPAA"
+    description: >-
+      Person or Entity Authentication — Implement procedures to verify
+      that a person or entity seeking access to ePHI is the one claimed.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Operator HMAC + API-key Argon2 verification on every request;
+      end-user identity re-verified against tenant IdP's JWKS on session
+      start; service identity (`UserTrust::Service`) for non-human
+      callers with a named `service_source`.
+    customer_must: >-
+      Configure tenant IdP with JWKS; enforce MFA at the IdP; pass
+      verified JWTs through `user: { token }` on session start.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-api/src/routes/tenant_idp.rs"
+
+  - control_id: "HIPAA-164.312(e)(1)"
+    framework: "HIPAA"
+    description: >-
+      Transmission Security — Implement technical security measures to
+      guard against unauthorized access to ePHI transmitted over an
+      electronic communications network.
+    responsible_party: "shared"
+    agentum_provides: >-
+      TLS via rustls on MCP gateway + MITM proxy; outbound HTTPS to
+      customer APIs; HMAC-SHA256-signed outbound webhooks; SSRF blocklist
+      on OpenAPI import + webhook URLs (localhost + link-local + cloud
+      metadata hosts blocked).
+    customer_must: >-
+      Terminate TLS in front of the API port (:7071) via reverse proxy;
+      validate webhook signatures on receivers; do not configure webhook
+      URLs pointing at untrusted endpoints.
+    evidence_location: "crates/agentum-mcp/src/gateway.rs, crates/agentum-api/src/webhooks.rs"
+
+  - control_id: "HIPAA-164.312(e)(2)(i)"
+    framework: "HIPAA"
+    description: >-
+      Integrity Controls — Implement security measures to ensure that
+      electronically transmitted ePHI is not improperly modified without
+      detection until disposed of.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      TLS integrity on in-flight traffic; HMAC-SHA256 on every outbound
+      webhook payload; request IDs + session IDs propagate on every
+      downstream call for end-to-end traceability.
+    customer_must: "None."
+    evidence_location: "crates/agentum-api/src/webhooks.rs, crates/agentum-api/src/tenant_webhooks.rs"
+
+  - control_id: "HIPAA-164.312(e)(2)(ii)"
+    framework: "HIPAA"
+    description: >-
+      Encryption — Implement a mechanism to encrypt ePHI whenever deemed
+      appropriate (transmission).
+    responsible_party: "shared"
+    agentum_provides: >-
+      TLS on all network listeners when configured; HTTPS proxy mode for
+      agent outbound traffic.
+    customer_must: >-
+      Provision TLS certificates; set `tls_cert`/`tls_key` in
+      `agentum.yaml`; use `configureMitmProxy()` from the SDK to ensure
+      agent outbound traffic transits the MITM proxy with certificate
+      validation.
+    evidence_location: "crates/agentum-mcp/src/gateway.rs, sdk/typescript/src/client.ts"
+
+  # ─── PCI-DSS v4.0 (Req 3, 7, 8, 10, 12) ──────────────────────────────────
+
+  - control_id: "PCI-DSS-3.3"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Sensitive Authentication Data is not stored after authorization (even
+      if encrypted).
+    responsible_party: "shared"
+    agentum_provides: >-
+      `compliance_profile: "pci_dss"` enforces `detail_pii_mode: Encrypt`
+      on all PAN-class fields; API keys hashed with Argon2 (never stored
+      plaintext post-mint); operator passwords hashed with Argon2.
+      Mint-time plaintext is surfaced exactly once in the response and
+      never re-retrievable.
+    customer_must: >-
+      Do not log CVV / full PAN in agent tool-call arguments; author
+      Cedar policies to deny tools that would transit SAD; use the
+      classifier-test endpoint to pre-flight detail payloads.
+    evidence_location: "crates/agentum-compliance/src/profiles.rs, crates/agentum-api/src/middleware/auth.rs"
+
+  - control_id: "PCI-DSS-3.5"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Primary Account Number (PAN) is secured wherever it is stored.
+    responsible_party: "shared"
+    agentum_provides: >-
+      DataClassifier built-in regex for credit-card numbers
+      (`FINANCIAL:CC` label); PII sanitizer on `POST /audit/ingest`
+      replaces PAN substrings with `[REDACTED:FINANCIAL:CC]` before
+      storage; per-tenant custom classification rules can extend coverage.
+    customer_must: >-
+      Set `compliance_profile: "pci_dss"`; do not use the
+      `X-Agentum-Audit-Raw: true` admin bypass unless explicitly required
+      for an investigation.
+    evidence_location: "crates/agentum-dlp/src/classifier.rs, crates/agentum-api/src/routes/audit_ingest.rs"
+
+  - control_id: "PCI-DSS-3.6"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Cryptographic keys used to protect stored account data are secured.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Envelope encryption: per-tenant DEK wrapped by the root
+      CredentialEncryptor; DEK stored as base64(nonce||ciphertext) in
+      `tenant_audit_keys.dek_enc`; root key loaded from secrets-manager
+      URI (AWS/Vault/Azure backends supported).
+    customer_must: >-
+      Store the root AES-256-GCM key in an HSM or KMS; never commit it to
+      git or `.env` in production; configure a backend via
+      `vault_backend` in `agentum.yaml`.
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-audit/src/keys.rs"
+
+  - control_id: "PCI-DSS-3.7"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Where cryptography is used to protect stored account data,
+      key-management processes and procedures for all aspects of the key
+      lifecycle are defined and implemented.
+    responsible_party: "shared"
+    agentum_provides: >-
+      `POST /admin/tenant-audit-keys/:tenant_id/rotate` (SuperAdmin-only)
+      rotates per-tenant HMAC salt + DEK with monotonic `dek_version`
+      stamp; old HMACs preserved on historical events; rotation emits
+      `TenantAuditKeysRotated` audit event.
+    customer_must: >-
+      Define key-rotation cadence; run the rotate endpoint on schedule;
+      document the rotation ceremony in the customer's KMS/key-management
+      runbook.
+    evidence_location: "crates/agentum-api/src/routes/tenant_audit_keys.rs, crates/agentum-audit/src/keys.rs"
+
+  - control_id: "PCI-DSS-7.2"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Access to system components and data is appropriately defined and
+      assigned.
+    responsible_party: "shared"
+    agentum_provides: >-
+      4-tier role hierarchy (Viewer < Operator < Admin < SuperAdmin);
+      per-route `require_role` + `require_agent_scope_match` +
+      tenant-scoping on every admin route. Typed `role_insufficient` error
+      body on 403 so SDKs can programmatically differentiate.
+    customer_must: >-
+      Assign the minimum role per operator; separate SuperAdmin accounts
+      from day-to-day Admin accounts; audit operator role changes
+      quarterly.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-api/src/error.rs"
+
+  - control_id: "PCI-DSS-7.3"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Access to system components and data is managed via an access
+      control system(s).
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Cedar policy engine + per-agent policies + declarative-policy DSL
+      with forbid-first precedence; HITL escalation for forbid+advice
+      rules; policy-proposal workflow for tenants that require dual
+      control.
+    customer_must: "None (enforcement is always on)."
+    evidence_location: "crates/agentum-authz/src/policy.rs, crates/agentum-policy-dsl/src"
+
+  - control_id: "PCI-DSS-8.2"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      User identification and related accounts for users and administrators
+      are strictly managed throughout the account lifecycle.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Operator CRUD + API-key mint/rotate/revoke; orphan access reviewer
+      (`agentum-lifecycle::orphan`); credential rotator; audit events for
+      every account lifecycle transition.
+    customer_must: >-
+      Define account-provisioning + deprovisioning procedures; review
+      orphan reports; rotate credentials per the customer's policy.
+    evidence_location: "crates/agentum-api/src/routes/operators.rs, crates/agentum-lifecycle/src"
+
+  - control_id: "PCI-DSS-8.3"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Strong authentication for users and administrators is established
+      and managed.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Argon2 password hashing; API-key fingerprint index + Argon2 verify;
+      short-lived session JWTs; scoped runtime keys with IP allow-list.
+    customer_must: >-
+      Enforce MFA at the customer's IdP; rotate admin keys per schedule;
+      do not share operator accounts.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs"
+
+  - control_id: "PCI-DSS-8.4"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Multi-factor authentication (MFA) is implemented to secure access
+      into the CDE.
+    responsible_party: "customer"
+    agentum_provides: >-
+      No built-in MFA — Agentum does not authenticate humans directly.
+      User-identity binding on session start re-verifies a JWT issued by
+      the tenant's IdP; MFA is that IdP's responsibility.
+    customer_must: >-
+      Configure MFA at the tenant IdP (OIDC / SAML); require MFA for all
+      dashboard + admin-key-mint flows.
+    evidence_location: "crates/agentum-api/src/routes/tenant_idp.rs"
+
+  - control_id: "PCI-DSS-10.2"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Audit logs are implemented to support the detection of anomalies and
+      suspicious activity, and the forensic analysis of events.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Canonical `AuditEvent` schema; emit path covers every admin +
+      gateway action; structured `detail` carries request-level context;
+      `GET /audit` query API with filters for forensic analysis.
+    customer_must: >-
+      Configure SIEM subscription via tenant webhooks; define anomaly
+      detection rules in the customer's SIEM; rehearse forensic queries.
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs, crates/agentum-api/src/routes/audit.rs"
+
+  - control_id: "PCI-DSS-10.3"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Audit logs are protected from destruction and unauthorized
+      modifications.
+    responsible_party: "agentum"
+    agentum_provides: >-
+      Append-only audit storage; hash chain + Merkle roots
+      (Sprint 2.5.1.4); RBAC on `/audit/prune` (Admin+ only); tamper
+      detection via `GET /audit/verify`.
+    customer_must: "None."
+    evidence_location: "crates/agentum-audit/src/integrity.rs, crates/agentum-api/src/routes/audit.rs"
+
+  - control_id: "PCI-DSS-10.4"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Audit logs are reviewed to identify anomalies or suspicious activity.
+    responsible_party: "shared"
+    agentum_provides: >-
+      `/audit` dashboard with filter + search; tenant webhook subscription
+      to stream to SIEM; alert rules declared in compliance profile
+      (`required_alerts`).
+    customer_must: >-
+      Configure review cadence (PCI requires daily for critical events);
+      subscribe to webhooks; staff an incident-response on-call rotation.
+    evidence_location: "frontend/app/(dashboard)/audit/page.tsx, crates/agentum-api/src/tenant_webhooks.rs"
+
+  - control_id: "PCI-DSS-10.5"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Audit log history is retained and available for analysis.
+    responsible_party: "shared"
+    agentum_provides: >-
+      PCI-DSS profile declares 366-day warm + 2557-day cold retention
+      floors. Profile validator rejects overrides that would reduce below
+      the floor.
+    customer_must: >-
+      Size storage appropriately; enable cold-tier archival once
+      Sprint 2.5.3.1 ships; back up PG + ClickHouse.
+    evidence_location: "crates/agentum-compliance/src/profiles.rs"
+
+  - control_id: "PCI-DSS-10.7"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Failures of critical security control systems are detected, reported,
+      and responded to promptly.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Health endpoint (`/health`) probes PG + ClickHouse + Redis + policy
+      engine; Prometheus metrics for audit DLQ depth, integrity write
+      failures, revocation lag; webhook on `webhook_delivery_failed`.
+    customer_must: >-
+      Configure alerts against `/health` and the Prometheus counters;
+      route alert webhooks to on-call paging.
+    evidence_location: "crates/agentum-api/src/routes/health.rs, crates/agentum-api/src/routes/metrics.rs"
+
+  - control_id: "PCI-DSS-12.10"
+    framework: "PCI-DSS-v4.0"
+    description: >-
+      Suspected and confirmed security incidents that could impact the
+      cardholder data environment (CDE) are responded to immediately.
+    responsible_party: "customer"
+    agentum_provides: >-
+      Kill-switch API (`POST /agents/:id/kill`) for immediate quarantine +
+      revocation of a compromised agent; audit log + hash-chain for
+      forensic integrity during incident response.
+    customer_must: >-
+      Maintain an incident response plan; train staff on kill-switch +
+      audit-verify procedures; rehearse breach response; Sprint 2.5.3.4
+      will deliver a dedicated breach investigation module.
+    evidence_location: "crates/agentum-api/src/routes/agents.rs, crates/agentum-lifecycle/src/kill_switch.rs"
+
+  # ─── SOC 2 TSC (CC6 Logical & Physical Access, CC7 System Ops, CC8 Change)
+
+  - control_id: "SOC2-CC6.1"
+    framework: "SOC-2"
+    description: >-
+      The entity implements logical access security software, infrastructure,
+      and architectures over protected information assets to protect them
+      from security events.
+    responsible_party: "shared"
+    agentum_provides: >-
+      4-tier role hierarchy; scoped keys with IP allow-list; Cedar policy
+      engine for per-agent authorisation; revocation blocklist.
+    customer_must: >-
+      Configure operator roles; mint scoped keys; author Cedar policies;
+      deploy behind a WAF.
+    evidence_location: "crates/agentum-api/src/middleware/auth.rs, crates/agentum-authz/src/policy.rs"
+
+  - control_id: "SOC2-CC6.2"
+    framework: "SOC-2"
+    description: >-
+      Prior to issuing system credentials and granting system access, the
+      entity registers and authorizes new internal and external users.
+    responsible_party: "shared"
+    agentum_provides: >-
+      `POST /admin/api-keys` mint endpoint enforces role gating +
+      privilege-escalation guard (Admin cannot mint SuperAdmin); per-tenant
+      signup with rate-limiting (Sprint 2.1.6).
+    customer_must: >-
+      Define user-registration approval workflow; require manager approval
+      for new Admin/SuperAdmin operators; off-board departed users.
+    evidence_location: "crates/agentum-api/src/routes/admin_keys.rs, crates/agentum-api/src/routes/signup.rs"
+
+  - control_id: "SOC2-CC6.3"
+    framework: "SOC-2"
+    description: >-
+      The entity authorizes, modifies, or removes access to data,
+      software, functions, and other protected information assets based on
+      roles, responsibilities, or the system design and changes.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Operator CRUD routes; API-key revoke + rotate; credential rotator
+      background task; orphan access reviewer.
+    customer_must: >-
+      Run the orphan reviewer on a schedule; revoke operators on role
+      change; rotate credentials per policy.
+    evidence_location: "crates/agentum-api/src/routes/operators.rs, crates/agentum-lifecycle/src"
+
+  - control_id: "SOC2-CC6.6"
+    framework: "SOC-2"
+    description: >-
+      The entity implements logical access security measures to protect
+      against threats from sources outside its system boundaries.
+    responsible_party: "shared"
+    agentum_provides: >-
+      TLS on all network listeners (when configured); SSRF blocklist on
+      outbound fetches (OpenAPI import, webhooks); signup rate-limiter
+      (5/hour/IP); `ip_allow_cidrs` on keys.
+    customer_must: >-
+      Deploy behind a WAF; configure rate limits at the edge; set
+      `ip_allow_cidrs` on long-lived service keys.
+    evidence_location: "crates/agentum-api/src/rate_limit.rs, crates/agentum-api/src/middleware/auth.rs"
+
+  - control_id: "SOC2-CC6.7"
+    framework: "SOC-2"
+    description: >-
+      The entity restricts the transmission, movement, and removal of
+      information to authorized internal and external users and processes.
+    responsible_party: "shared"
+    agentum_provides: >-
+      MCP gateway enforces per-agent tool-access grants on every
+      outbound call; Cedar policies can gate on `mcp_server_name`,
+      `mcp_tool_name`, HTTP method + host + path glob, user identity,
+      and request-body fields (Sprint 1.4.8); HITL escalation for
+      forbid+require_approval rules.
+    customer_must: >-
+      Author policies that enumerate permitted tools; grant MCP-server
+      access explicitly per agent; configure HITL channels for sensitive
+      actions.
+    evidence_location: "crates/agentum-mcp/src/gateway.rs, crates/agentum-authz/src/policy.rs"
+
+  - control_id: "SOC2-CC6.8"
+    framework: "SOC-2"
+    description: >-
+      The entity implements controls to prevent or detect and act upon the
+      introduction of unauthorized or malicious software to meet the
+      entity's objectives.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Prompt-injection detection (`injection_detection.rs`); LLM filter
+      (agentum-llm-filter); prompt de-duplication; declared-tools
+      allow-list prevents agents from invoking MCP tools they haven't
+      been granted.
+    customer_must: >-
+      Tune injection thresholds; review flagged prompts; restrict
+      declared-tools via Cedar.
+    evidence_location: "crates/agentum-api/src/injection_detection.rs, crates/agentum-llm-filter/src"
+
+  - control_id: "SOC2-CC7.1"
+    framework: "SOC-2"
+    description: >-
+      To meet its objectives, the entity uses detection and monitoring
+      procedures to identify (1) changes to configurations that result in
+      the introduction of new vulnerabilities, and (2) susceptibilities to
+      newly discovered vulnerabilities.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Every configuration-altering admin route emits an audit event with
+      before/after diff in `detail`; policy-proposal workflow captures
+      proposed vs approved Cedar; webhook subscription lets external
+      monitoring observe config changes.
+    customer_must: >-
+      Subscribe to `policy_updated`, `policy_proposal_approved`,
+      `tenant_settings_*` events via tenant webhooks; run a vuln-scanner
+      against the Agentum host.
+    evidence_location: "crates/agentum-api/src/routes/policy_proposals.rs, crates/agentum-api/src/routes/tenant_settings.rs"
+
+  - control_id: "SOC2-CC7.2"
+    framework: "SOC-2"
+    description: >-
+      The entity monitors system components and the operation of those
+      components for anomalies that are indicative of malicious acts.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Risk-score on every audit event; Prometheus counters for DLQ,
+      integrity failures, revocation lag; real-time event broadcast via
+      tenant webhooks.
+    customer_must: >-
+      Configure anomaly detection in the customer's SIEM;
+      Sprint 2.5.3.5 will deliver first-party anomaly alert rules.
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs, crates/agentum-api/src/tenant_webhooks.rs"
+
+  - control_id: "SOC2-CC7.3"
+    framework: "SOC-2"
+    description: >-
+      The entity evaluates security events to determine whether they could
+      or have resulted in a failure of the entity to meet its objectives.
+    responsible_party: "customer"
+    agentum_provides: >-
+      Audit detail fields and webhook payloads carry enough context to
+      evaluate events. `GET /audit/verify` confirms integrity of the
+      evidentiary trail.
+    customer_must: >-
+      Assign personnel to evaluate security events; document
+      decision-making criteria; operate an incident response program.
+    evidence_location: "crates/agentum-api/src/routes/audit.rs"
+
+  - control_id: "SOC2-CC7.4"
+    framework: "SOC-2"
+    description: >-
+      The entity responds to identified security incidents by executing a
+      defined incident response program.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Kill-switch route + revocation fanout; HITL gate for blocked
+      actions pending approval; audit chain + verify endpoint for
+      forensic integrity.
+    customer_must: >-
+      Maintain an incident response program; rehearse containment and
+      eradication procedures using the kill-switch + audit-verify APIs.
+    evidence_location: "crates/agentum-api/src/routes/agents.rs, crates/agentum-lifecycle/src/kill_switch.rs"
+
+  - control_id: "SOC2-CC7.5"
+    framework: "SOC-2"
+    description: >-
+      The entity identifies, develops, and implements activities to
+      recover from identified security incidents.
+    responsible_party: "customer"
+    agentum_provides: >-
+      Restore-from-backup-friendly schema (no triggers or stored procs);
+      every state transition is deterministic from the audit log.
+    customer_must: >-
+      Maintain backups of PG + ClickHouse + `policies/cedar/` directory;
+      test restore; operate a documented recovery runbook.
+    evidence_location: "migrations/"
+
+  - control_id: "SOC2-CC8.1"
+    framework: "SOC-2"
+    description: >-
+      The entity authorizes, designs, develops, or acquires, configures,
+      documents, tests, approves, and implements changes to infrastructure,
+      data, software, and procedures.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Policy-proposal workflow (Sprint 2.1) with anti-self-approval +
+      tenant `require_policy_proposal` flag for dual-control; migrations
+      are numeric-prefixed + append-only.
+    customer_must: >-
+      Turn on `require_policy_proposal`; review proposal inbox on
+      schedule; maintain a change-management policy for infrastructure.
+    evidence_location: "crates/agentum-api/src/routes/policy_proposals.rs, crates/agentum-api/src/routes/tenant_settings.rs"
+
+  # ─── GDPR (Articles 5, 17, 25, 30, 32, 33, 35) ───────────────────────────
+
+  - control_id: "GDPR-Art5-1a"
+    framework: "GDPR"
+    description: >-
+      Lawfulness, fairness, and transparency — personal data shall be
+      processed lawfully, fairly, and in a transparent manner.
+    responsible_party: "customer"
+    agentum_provides: >-
+      Audit log provides evidence of what data was processed, by which
+      agent, on what basis (as recorded in `detail`). Does not determine
+      lawful basis.
+    customer_must: >-
+      Determine lawful basis per processing activity (consent / contract
+      / legitimate interest / etc.); surface transparency notices to data
+      subjects; record the basis in agent policy metadata.
+    evidence_location: "crates/agentum-audit/src/flight_recorder.rs"
+
+  - control_id: "GDPR-Art5-1b"
+    framework: "GDPR"
+    description: >-
+      Purpose limitation — personal data shall be collected for specified,
+      explicit, and legitimate purposes.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Cedar policies enumerate permitted actions per agent, constraining
+      data flow to declared purposes; audit trail records every
+      decision rationale (`rule_id`, `outcome`, `reason`).
+    customer_must: >-
+      Document the purpose behind each policy; review agent scope at
+      quarterly intervals.
+    evidence_location: "crates/agentum-authz/src/policy.rs"
+
+  - control_id: "GDPR-Art5-1c"
+    framework: "GDPR"
+    description: >-
+      Data minimisation — personal data shall be adequate, relevant, and
+      limited to what is necessary.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Masking pipeline redacts / encrypts PII inside audit `detail`;
+      custom classification rules let tenants declare additional fields
+      to mask; GDPR profile enforces `detail_pii_mode: Encrypt`.
+    customer_must: >-
+      Set `compliance_profile: "gdpr"`; add custom classifications for
+      tenant-specific PII (e.g., national IDs); minimise the fields
+      agents log.
+    evidence_location: "crates/agentum-audit/src/pipeline.rs, crates/agentum-audit/src/custom_classifier.rs"
+
+  - control_id: "GDPR-Art5-1e"
+    framework: "GDPR"
+    description: >-
+      Storage limitation — personal data shall be kept for no longer than
+      is necessary for the purposes for which it is processed.
+    responsible_party: "shared"
+    agentum_provides: >-
+      GDPR profile declares `retention_cold_days: 1095` (3 years) as a
+      balance between accountability and minimisation; compliance
+      override validator rejects overrides that exceed the cap.
+    customer_must: >-
+      Align storage duration with the customer's stated retention
+      policy; use the tiered retention engine (Sprint 2.5.3.1) to
+      auto-age data; run crypto-shred erasure for subject-initiated
+      deletion (Sprint 2.5.3.3).
+    evidence_location: "crates/agentum-compliance/src/profiles.rs"
+
+  - control_id: "GDPR-Art5-1f"
+    framework: "GDPR"
+    description: >-
+      Integrity and confidentiality — personal data shall be processed in
+      a manner that ensures appropriate security.
+    responsible_party: "shared"
+    agentum_provides: >-
+      AES-256-GCM at-rest encryption for credentials; per-tenant HMAC
+      for identity masking; TLS on network listeners; hash-chained audit
+      integrity.
+    customer_must: >-
+      Deploy with TLS and a KMS-backed root key; enable full-disk
+      encryption on storage hosts.
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "GDPR-Art5-2"
+    framework: "GDPR"
+    description: >-
+      Accountability — the controller shall be responsible for, and be
+      able to demonstrate compliance with, paragraph 1.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Shared responsibility matrix (this file); hash-chained audit log as
+      evidentiary trail; compliance profile declarations recorded in
+      `tenant_settings`; `compliance_profile_activated` audit event.
+    customer_must: >-
+      Keep this matrix reviewed; retain evidence artefacts; appoint a
+      data-protection lead.
+    evidence_location: "docs/compliance/shared-responsibility-matrix.yaml, crates/agentum-audit/src/integrity.rs"
+
+  - control_id: "GDPR-Art17"
+    framework: "GDPR"
+    description: >-
+      Right to erasure ("right to be forgotten") — data subjects have the
+      right to obtain erasure of personal data concerning them without
+      undue delay.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Per-tenant DEK rotation (Sprint 2.5.1.2) as a correlation-breaking
+      lever; Sprint 2.5.3.3 will deliver the crypto-shred erasure engine
+      (`POST /data-subjects/:id/erase`) preserving audit structure while
+      rendering subject PII unrecoverable.
+    customer_must: >-
+      Until Sprint 2.5.3.3 lands: execute erasure requests via
+      `tenant-audit-keys/:id/rotate` (invalidates correlation) +
+      manual PG/ClickHouse UPDATEs that redact subject fields (the
+      hash chain will flag these as tampered — acceptable under GDPR
+      Art 17(3)(e) when the customer retains a signed legal-basis
+      memo). Post-Sprint 2.5.3.3: use the erasure API directly.
+    evidence_location: "crates/agentum-api/src/routes/tenant_audit_keys.rs, crates/agentum-audit/src/keys.rs"
+
+  - control_id: "GDPR-Art25"
+    framework: "GDPR"
+    description: >-
+      Data protection by design and by default — the controller shall
+      implement appropriate technical and organisational measures.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Default-deny Cedar authorisation (no policy = no access); masking
+      pipeline runs on every audit event; compliance profiles with
+      tightening-only overrides prevent inadvertent loosening; default
+      signup behaviour sets `return_200_with_warning_header` on
+      unauthenticated MCP so fail-open is opt-in.
+    customer_must: >-
+      Select an appropriate `compliance_profile` at tenant provisioning;
+      author default-deny policies; document design decisions in a
+      Record of Processing Activities (Art 30).
+    evidence_location: "crates/agentum-compliance/src/profiles.rs, crates/agentum-authz/src/policy.rs"
+
+  - control_id: "GDPR-Art30"
+    framework: "GDPR"
+    description: >-
+      Records of processing activities — each controller shall maintain a
+      record of processing activities under its responsibility.
+    responsible_party: "shared"
+    agentum_provides: >-
+      Audit log records every agent action + admin operation with
+      `event_type`, `resource_id`, `outcome`, `actor`, `tenant_id`. This
+      file declares Agentum's side of the processing relationship.
+    customer_must: >-
+      Maintain the customer's RoPA; document purposes, retention periods,
+      and categories of recipients.
+    evidence_location: "crates/agentum-core/src/models/audit.rs, docs/compliance/shared-responsibility-matrix.yaml"
+
+  - control_id: "GDPR-Art32"
+    framework: "GDPR"
+    description: >-
+      Security of processing — the controller and the processor shall
+      implement appropriate technical and organisational measures to ensure
+      a level of security appropriate to the risk.
+    responsible_party: "shared"
+    agentum_provides: >-
+      AES-256-GCM encryption; Argon2 hashing; TLS on network listeners;
+      audit integrity chain; RBAC with typed role_insufficient error;
+      scoped + time-boxed + IP-restricted credentials.
+    customer_must: >-
+      Deploy with TLS + KMS + WAF; conduct a risk assessment; implement
+      organisational measures (training, policies, access reviews).
+    evidence_location: "crates/agentum-identity/src/crypto.rs, crates/agentum-audit/src/integrity.rs, crates/agentum-api/src/middleware/auth.rs"
+
+  - control_id: "GDPR-Art33"
+    framework: "GDPR"
+    description: >-
+      Notification of a personal data breach to the supervisory authority
+      — within 72 hours of becoming aware of a breach.
+    responsible_party: "customer"
+    agentum_provides: >-
+      Audit log preserves forensic trail; kill-switch + revocation for
+      containment; `GET /audit/verify` confirms evidentiary integrity;
+      Sprint 2.5.3.4 will add a dedicated breach investigation module.
+    customer_must: >-
+      Operate a 72-hour incident-response capability; maintain a contact
+      with the supervisory authority; rehearse breach notification; the
+      customer is the controller and owns the notification obligation.
+    evidence_location: "crates/agentum-api/src/routes/audit.rs, crates/agentum-api/src/routes/agents.rs"
+
+  - control_id: "GDPR-Art35"
+    framework: "GDPR"
+    description: >-
+      Data Protection Impact Assessment — required where processing is
+      likely to result in a high risk to the rights and freedoms of
+      natural persons.
+    responsible_party: "customer"
+    agentum_provides: >-
+      This matrix declares the technical substrate that the DPIA can
+      reference as mitigating controls; audit log provides evidence of
+      processing for the DPIA's necessity/proportionality analysis.
+    customer_must: >-
+      Conduct the DPIA; document risks and mitigations; consult the
+      supervisory authority where residual risk remains high.
+    evidence_location: "docs/compliance/shared-responsibility-matrix.yaml"

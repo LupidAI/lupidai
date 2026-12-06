@@ -1,0 +1,15 @@
+# Y03 Sub-A: legacy JSON-pointer-style paths (`/args/email`) are rejected
+# by rule 13 as ERROR. The promotion from WARNING is the load-bearing
+# change — anyone authoring a Spec-5 manifest must use JSONPath.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  pii:
+    rules:
+      - tool: search
+        path: /args/email
+        mode: hash

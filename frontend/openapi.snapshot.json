@@ -1,0 +1,1556 @@
+{
+  "x-refresh": "Codegen input for gen:types (W4-B6, D2 Slice-1). Refresh: curl $BACKEND/api-docs/openapi.json > frontend/openapi.snapshot.json (measured 2026-07-11: 42 paths, 0 component schemas). PROVE-FIRST TRANSFORM: the raw served doc references 9 #/components/schemas/*Body request-body schemas from #[utoipa::path(request_body=...)] macros, but components.schemas ships EMPTY (the *Body structs lack #[derive(ToSchema)] + a components(schemas(...)) registration), so every ref dangles. openapi-typescript's bundler treats unresolvable $refs as fatal, so those 9 requestBody schemas are stripped to {} (undocumented body -> unknown) to let the pipeline emit. This is the exact drift documented in .claude/plan/audit/W4_TYPES_DIFF_2026-07-11.md; it is INERT until B7 adds ToSchema + components(schemas(...)) + body= on the trust-bearing routes, after which refresh + gen:types will produce real body/response types.",
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Agentum API",
+    "description": "Agent identity, authentication, and policy enforcement API",
+    "license": {
+      "name": "Apache-2.0"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/agents/{agent_id}": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "get_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent found"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "update_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent updated"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/activate": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "activate_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent activated"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/kill": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "kill_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent killed"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/quarantine": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "quarantine_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent quarantined"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/rotate": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "rotate_credentials",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent credentials rotated"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/status": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "update_agent_status",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Agent status updated"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/suspend": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "suspend_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent suspended"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/audit/{agent_id}": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "query_audit_for_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent ID to filter audit events",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "description": "Filter by event type",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Max results (default 100)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pagination offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit events for agent"
+          }
+        }
+      }
+    },
+    "/capabilities/issue": {
+      "post": {
+        "tags": [
+          "capabilities"
+        ],
+        "operationId": "issue_capability",
+        "responses": {
+          "201": {
+            "description": "Capability token issued"
+          },
+          "400": {
+            "description": "Bad request"
+          }
+        }
+      }
+    },
+    "/capabilities/verify": {
+      "post": {
+        "tags": [
+          "capabilities"
+        ],
+        "operationId": "verify_capability",
+        "responses": {
+          "200": {
+            "description": "Capability verification result"
+          },
+          "400": {
+            "description": "Bad request"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "GET /health — combined backward-compatible check. Returns 200 if ready, 503 otherwise.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Service healthy"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "GET /health/live — liveness probe. Always returns 200 as long as the server is running.",
+        "operationId": "liveness",
+        "responses": {
+          "200": {
+            "description": "Service alive"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "GET /health/ready — readiness probe. Checks DB connectivity and key subsystems.",
+        "operationId": "readiness",
+        "responses": {
+          "200": {
+            "description": "Service ready"
+          },
+          "503": {
+            "description": "Service not ready"
+          }
+        }
+      }
+    },
+    "/policies": {
+      "get": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "list_policies",
+        "responses": {
+          "200": {
+            "description": "List of policy files"
+          }
+        }
+      }
+    },
+    "/policies/load": {
+      "post": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "load_policy_inline",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Policy loaded"
+          },
+          "400": {
+            "description": "Invalid policy"
+          }
+        }
+      }
+    },
+    "/policies/reload": {
+      "post": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "reload_policies",
+        "responses": {
+          "200": {
+            "description": "Policies reloaded from disk"
+          }
+        }
+      }
+    },
+    "/policies/simulate": {
+      "post": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "simulate_policy",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Policy decision"
+          }
+        }
+      }
+    },
+    "/policies/{agent_id}": {
+      "get": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "get_agent_policy",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bundle",
+            "in": "query",
+            "description": "Return extended enforcement bundle (L03)",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent policy content"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "policies"
+        ],
+        "operationId": "update_agent_policy",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Agent policy updated"
+          },
+          "400": {
+            "description": "Invalid agent ID or policy"
+          }
+        }
+      }
+    },
+    "/sessions": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "start_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Session started"
+          },
+          "400": {
+            "description": "Bad request"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "get_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Session UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session found"
+          },
+          "404": {
+            "description": "Session not found"
+          }
+        }
+      }
+    },
+    "/shadow": {
+      "get": {
+        "tags": [
+          "shadow"
+        ],
+        "operationId": "list_shadow",
+        "responses": {
+          "200": {
+            "description": "Shadow agents"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "shadow"
+        ],
+        "summary": "Record a new shadow agent observation (called by gateway probe).",
+        "operationId": "record_shadow",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Shadow observation recorded"
+          },
+          "400": {
+            "description": "Bad request"
+          }
+        }
+      }
+    },
+    "/shadow/{id}/promote": {
+      "post": {
+        "tags": [
+          "shadow"
+        ],
+        "summary": "Promote a shadow agent: mark it as a registered/known agent.",
+        "operationId": "promote_shadow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Shadow agent ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shadow agent promoted"
+          },
+          "404": {
+            "description": "Shadow agent not found"
+          }
+        }
+      }
+    },
+    "/tenant/compliance/hipaa": {
+      "get": {
+        "tags": [
+          "compliance"
+        ],
+        "operationId": "hipaa_report",
+        "responses": {
+          "200": {
+            "description": "HIPAA compliance report"
+          }
+        }
+      }
+    },
+    "/tenant/compliance/pci-dss": {
+      "get": {
+        "tags": [
+          "compliance"
+        ],
+        "operationId": "pci_dss_report",
+        "responses": {
+          "200": {
+            "description": "PCI-DSS compliance report"
+          }
+        }
+      }
+    },
+    "/tenant/compliance/report": {
+      "get": {
+        "tags": [
+          "compliance"
+        ],
+        "summary": "GET /compliance/report",
+        "description": "Generates a compliance evidence report from audit events.\n\nQuery parameters:\n- type:   \"access\" | \"lifecycle\" | \"pii\" | \"full\" (default: \"full\")\n- from:   RFC3339 datetime (optional lower bound on ts)\n- to:     RFC3339 datetime (optional upper bound on ts)\n- format: \"json\" | \"csv\" (default: \"json\")",
+        "operationId": "generate_report",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Report type: access | lifecycle | pii | full",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "RFC3339 lower bound on event timestamp",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "RFC3339 upper bound on event timestamp",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Output format: json | csv",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compliance evidence report"
+          }
+        }
+      }
+    },
+    "/tenant/compliance/soc2": {
+      "get": {
+        "tags": [
+          "compliance"
+        ],
+        "operationId": "soc2_report",
+        "responses": {
+          "200": {
+            "description": "SOC2 compliance report"
+          }
+        }
+      }
+    },
+    "/tokens": {
+      "post": {
+        "tags": [
+          "tokens"
+        ],
+        "operationId": "issue_token",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Token issued"
+          },
+          "400": {
+            "description": "Bad request"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/tokens/elevate": {
+      "post": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Elevate an existing capability token by merging in additional tool permissions.",
+        "description": "The resulting token is a fresh issuance — original token remains valid until it expires.",
+        "operationId": "elevate_token",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Elevated token issued"
+          },
+          "400": {
+            "description": "Bad request"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Workspace-scoped agent list.",
+        "description": "GET /workspaces/{ws_id}/agents → ProjectRead (cascaded via WorkspaceRead).",
+        "operationId": "list_workspace_agents",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by agent status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of agents in this workspace"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/alerts/dlq": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Workspace-scoped webhook DLQ drain. `require_action(...)` enforces",
+        "description": "`WorkspaceAlertsBulkTransition` (re-used pending a dedicated\n`WorkspaceAlertsDlqRead` action).",
+        "operationId": "get_alerts_dlq",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dead letter queue entries"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/orphans": {
+      "get": {
+        "tags": [
+          "orphans"
+        ],
+        "summary": "`GET /workspaces/{workspace_id}/orphans`",
+        "description": "Returns every active agent in the workspace that has not been seen for at\nleast `threshold_days` days (and was also created at least that long ago).\n\n### Query parameters\n| name             | type | default | description                          |\n|------------------|------|---------|--------------------------------------|\n| `threshold_days` | i64  | 30      | Inactivity window in days            |\n\n### Response `200`\n```json\n{ \"orphans\": [...], \"total\": <N> }\n```",
+        "operationId": "list_orphans",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threshold_days",
+            "in": "query",
+            "description": "Inactivity window in days (default 30)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orphaned agents"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/orphans/detect": {
+      "post": {
+        "tags": [
+          "orphans"
+        ],
+        "summary": "`POST /workspaces/{workspace_id}/orphans/detect`",
+        "description": "Runs orphan detection in the workspace and persists a `\"warning\"` severity\nalert for every orphaned agent found.  Idempotent in the sense that it\nalways re-scans; the underlying notifier deduplicates against existing\nunacked alerts so repeated callers do not produce alert storms.\n\n### Query parameters\n| name             | type | default | description                          |\n|------------------|------|---------|--------------------------------------|\n| `threshold_days` | i64  | 30      | Inactivity window in days            |\n\n### Response `200`\n```json\n{ \"orphans\": [...], \"total\": <N>, \"alerts_created\": <N> }\n```",
+        "operationId": "detect_and_alert_orphans",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threshold_days",
+            "in": "query",
+            "description": "Inactivity window in days (default 30)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orphan detection results with alerts created"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Project-scoped agent list (typically 0-1 rows",
+        "description": "under the 1:1 agent/project invariant; plural shape preserved for FE).",
+        "operationId": "list_project_agents",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by agent status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of agents (0-1 under 1:1 invariant)"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/agents/{id}/delegate": {
+      "post": {
+        "tags": [
+          "delegation"
+        ],
+        "summary": "POST /workspaces/{workspace_id}/projects/{project_id}/agents/{id}/delegate",
+        "description": "Issues a short-lived delegation token granting `delegate_id` limited\nauthority to act on behalf of the agent identified by `:id`.",
+        "operationId": "issue_delegation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Delegating agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Delegation token issued"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/agents/{id}/delegate/verify": {
+      "get": {
+        "tags": [
+          "delegation"
+        ],
+        "summary": "GET /workspaces/{workspace_id}/projects/{project_id}/agents/{id}/delegate/verify?token=<jwt>",
+        "description": "Verifies a delegation token that was ostensibly issued by the agent\nidentified by `:id` and returns the embedded claims on success.",
+        "operationId": "verify_delegation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Delegating agent UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Delegation JWT to verify",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delegation verification result"
+          },
+          "404": {
+            "description": "Agent not found"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "operationId": "list_alerts",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert list (project-scoped)"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Inject an alert directly (used by gateway, gateway probe, and tests).",
+        "operationId": "create_alert",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Alert created"
+          },
+          "400": {
+            "description": "Bad request"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/alerts/{id}/ack": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "operationId": "ack_alert",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert acknowledged"
+          },
+          "404": {
+            "description": "Alert not found or already acked"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/audit": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "query_audit",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "description": "Narrow to a single agent within the project",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "description": "Filter by event type",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "user_email",
+            "in": "query",
+            "description": "Filter by user email",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "user_trust",
+            "in": "query",
+            "description": "Filter by user trust level (trusted|verified|service)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "query",
+            "description": "Filter by resource ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Max results (default 100)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pagination offset",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "nullable": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit events"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/audit/prune": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "prune_audit_log",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Prune events older than this many days (default 90)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "nullable": true,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pruned audit events"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/hitl/requests": {
+      "get": {
+        "tags": [
+          "hitl"
+        ],
+        "operationId": "list_pending",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending HITL requests for the project"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/hitl/requests/{id}": {
+      "get": {
+        "tags": [
+          "hitl"
+        ],
+        "operationId": "get_request",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "HITL request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HITL request details"
+          },
+          "404": {
+            "description": "Request not found or scope mismatch"
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/projects/{project_id}/hitl/requests/{id}/decide": {
+      "post": {
+        "tags": [
+          "hitl"
+        ],
+        "operationId": "decide_request",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "Workspace UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project UUID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "HITL request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded"
+          },
+          "404": {
+            "description": "Request not found or scope mismatch"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "agents",
+      "description": "Agent registration and management"
+    },
+    {
+      "name": "sessions",
+      "description": "Session lifecycle"
+    },
+    {
+      "name": "health",
+      "description": "Health and readiness probes"
+    },
+    {
+      "name": "tokens",
+      "description": "Capability token issuance and elevation"
+    },
+    {
+      "name": "capabilities",
+      "description": "Capability token issuance and verification"
+    },
+    {
+      "name": "audit",
+      "description": "Audit event querying and pruning"
+    },
+    {
+      "name": "alerts",
+      "description": "Alert management and dead letter queue"
+    },
+    {
+      "name": "hitl",
+      "description": "Human-in-the-loop approval requests"
+    },
+    {
+      "name": "shadow",
+      "description": "Shadow agent detection and promotion"
+    },
+    {
+      "name": "orphans",
+      "description": "Orphan agent detection"
+    },
+    {
+      "name": "delegation",
+      "description": "Agent delegation token issuance and verification"
+    },
+    {
+      "name": "compliance",
+      "description": "Compliance evidence reports"
+    },
+    {
+      "name": "policies",
+      "description": "Policy management and simulation"
+    }
+  ]
+}

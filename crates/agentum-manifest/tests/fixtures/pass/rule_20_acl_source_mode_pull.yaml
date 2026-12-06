@@ -1,0 +1,12 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  acl_sources:
+    - name: salesforce_groups
+      mode: pull
+    - name: sharepoint_acls
+      mode: push

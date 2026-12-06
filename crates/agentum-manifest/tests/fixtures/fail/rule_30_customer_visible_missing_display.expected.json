@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityCustomerVisibleMissingDisplay",
+    "severity": "Error",
+    "path": "/spec/capabilities/0/display"
+  }
+]

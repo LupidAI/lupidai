@@ -1,0 +1,40 @@
+{
+  "$comment": "R23: arguments_hash fixture shared by agentum-policy-model and agentum-pdp. hash = SHA-256 hex of the canonical JSON (keys sorted, compact) of raw; it must equal agentum_pdp::hitl::hash_args(raw).",
+  "cases": [
+    {
+      "raw": "null",
+      "canonical": "null",
+      "hash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "raw": "{}",
+      "canonical": "{}",
+      "hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "raw": "[]",
+      "canonical": "[]",
+      "hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "raw": "\"x\"",
+      "canonical": "\"x\"",
+      "hash": "ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b"
+    },
+    {
+      "raw": "{\"b\":1,\"a\":{\"d\":[3,{\"z\":1,\"y\":2}],\"c\":null}}",
+      "canonical": "{\"a\":{\"c\":null,\"d\":[3,{\"y\":2,\"z\":1}]},\"b\":1}",
+      "hash": "76aa76d553c645f69dc7fdd1677b11e51e7ea839d2d9a7e021b41af7d7cf5a06"
+    },
+    {
+      "raw": "{\"command\":\"kubectl get pods -n prod\",\"timeout\":30}",
+      "canonical": "{\"command\":\"kubectl get pods -n prod\",\"timeout\":30}",
+      "hash": "d0bd54412db6ced15c6edb47a7eb0e859ca5fe44c283c868a7d662a2c39289a3"
+    },
+    {
+      "raw": "{\"path\":\"/tmp/\\u00e9\",\"flag\":true,\"n\":-7,\"text\":\"line1\\nline2 \\\"q\\\"\"}",
+      "canonical": "{\"flag\":true,\"n\":-7,\"path\":\"/tmp/é\",\"text\":\"line1\\nline2 \\\"q\\\"\"}",
+      "hash": "d8b3eaea20c8aef420ed720fa548226e414d72718925b1be44f6167f0dc865ee"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+[
+  {
+    "code": "PiiMaskKindUnknown",
+    "severity": "Error",
+    "path": "/spec/pii/rules/0/path"
+  }
+]

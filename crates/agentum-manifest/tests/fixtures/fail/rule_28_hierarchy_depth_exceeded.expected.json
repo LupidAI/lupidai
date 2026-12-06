@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityHierarchyDepthExceeded",
+    "severity": "Error",
+    "path": "/spec/capabilities/7/parent_id"
+  }
+]

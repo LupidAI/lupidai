@@ -1,0 +1,91 @@
+[package]
+name = "agentum-mitm-core"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+# Shared MITM body-parsing scaffolding used by both the cloud
+# `agentum-gateway` and the endpoint `agentum-shield-proxy`.
+#
+# This crate holds the `MitmContext` trait — the narrow seam between the
+# generic LLM body parser / Gate-3 argument filter and the deployment-
+# specific state (cloud `GatewayState` vs endpoint shield proxy state).
+# Extraction landed in sprint P.1c, step 1: the trait itself, supporting
+# event types, and a test-only mock. Subsequent P.1c steps (2, 3+) wire
+# the gateway up to the trait and move the body-parser code in.
+#
+# Dep discipline (enforced, not a suggestion):
+#   - NO sqlx, agentum-authn, agentum-authz, agentum-identity,
+#     moka, cedar-policy, jsonwebtoken — cloud-only concerns that
+#     would fatten the endpoint's dep graph.
+#   - The trait references concrete types from the three already-
+#     extracted shared crates (local-ca, llm-domains, llm-filter)
+#     and re-uses agentum-audit's endpoint event structs.
+
+[dependencies]
+agentum-local-ca = { path = "../agentum-local-ca" }
+agentum-llm-domains = { path = "../agentum-llm-domains" }
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+# R23: the neutral policy model (context v3 types, the `SecretDetector`
+# trait the endpoint fills with its DLP credential detector). serde +
+# serde_json only — no cedar, no cloud deps.
+agentum-policy-model = { workspace = true }
+# ENG-5 — lean endpoint audit shipper (endpoint::* event types). Depends on
+# `agentum-audit-endpoint` directly to keep clickhouse / sqlx out of the
+# endpoint dep graph.
+agentum-audit-endpoint = { path = "../agentum-audit-endpoint" }
+agentum-core = { path = "../agentum-core" }
+# D.2a (sprint P.1c step 7): DLP tool-call + tool-result parsers.
+# Used by the request-body scanner to lift the `role=tool` / `tool_result`
+# content out, run the D.1 `Detector` against it, and emit one audit
+# event per scanned result.  Pure crate, no I/O.
+agentum-dlp = { path = "../agentum-dlp" }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+# EP-WS-H2 P1.3: permessage-deflate (RFC 7692) inflate for the shared WS
+# frame parser lifted out of agentum-gateway. Pinned to the same major the
+# gateway already uses; pure decompression, no I/O / cloud concerns.
+flate2 = "1"
+# EP-WS-FALLBACK: decompress h1 request bodies per `Content-Encoding` before
+# DLP scanning. flate2 above covers gzip/deflate; codex's HTTPS fallback POST
+# (`/backend-api/codex/responses`) ships `content-encoding: zstd`, so we add a
+# zstd decoder. Direct-dep style (matching flate2 — no `[workspace.dependencies]`
+# entry for these compression libs). zstd vendors libzstd by default, which
+# cross-compiles cleanly on the endpoint target (Amazon Linux x86_64).
+zstd = "0.13"
+metrics = { workspace = true }
+# SCHEMA-DIM-PII-R22: Stage-A identity-dimension PII masking (`dim_pii.rs`).
+# Byte-compatible with the TS SDK / `agentum-cli` masking — `h:<hmac-sha256>`,
+# `t:<aes-256-gcm>`, `pii_key_id = SHA-256(secret)[:16]`. Light crypto deps
+# only; no sqlx/authn/authz/cedar, so the endpoint dep graph stays lean.
+sha2 = { workspace = true }
+hmac = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+# Sprint P.1c step 7: the D.1 `Detector` is expensive to construct
+# (regex compile for every built-in classifier) so we build it once per
+# process and reuse.  A `Lazy` static keeps the trait at 8 methods
+# instead of growing a 9th `dlp_detector()` getter that every impl
+# would have to satisfy identically.
+once_cell = { workspace = true }
+
+[dev-dependencies]
+# D.4 tests hash the assembled streaming tool-call arguments with
+# blake3 to assert the on-wire `arg_hash` field matches what
+# `agentum_dlp::hash_bytes` would produce on the non-streaming path.
+# blake3 is already in the workspace (agentum-dlp + agentum-audit);
+# this is a path reuse, not a new workspace dep.
+blake3 = "1.5"
+# R06 unit tests install a process-wide audit sink and drain its
+# receiver. flume is the same MPSC primitive `agentum-audit` uses
+# internally; reusing the same version keeps the type identity
+# across the test seam.
+flume = "0.11"
+# R23 §8.1: the retired Gate-3 tests are rewritten as Cedar rules on
+# `context.arguments_text`, evaluated by a real local PDP (`tests/d4_dlp.rs`).
+# A dev-dependency cycle (agentum-pdp depends on this crate): integration
+# tests link the one build of this library, so the types are shared. Never a
+# normal dependency — the endpoint graph rule above still holds.
+agentum-pdp = { path = "../agentum-pdp" }

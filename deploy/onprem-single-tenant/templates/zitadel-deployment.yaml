@@ -1,0 +1,210 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "zitadel") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lupid.selectorLabels" (list $ "zitadel") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "zitadel") | nindent 8 }}
+      {{- with .Values.statefulPodAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # V3b (2026-10, Zitadel v4 upgrade): v4's image runs as the non-root
+      # `zitadel` user baked in at uid/gid 1000 (confirmed via `docker run
+      # --entrypoint sh ... id` against the image — it has no shell, so this
+      # was read from /etc/passwd instead). fsGroup chowns the PVC's group
+      # ownership to 1000 on mount so the container can write
+      # ZITADEL_FIRSTINSTANCE_PATPATH below (new Docker-volume-backed
+      # repro of this exact permission-denied failure, without fsGroup: a
+      # fresh PVC/volume mounts root:root 0755, and the non-root zitadel
+      # process gets "permission denied" writing the PAT file — this is NOT
+      # needed by v2.x, which never wrote anything to this volume itself).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      # Without this, zitadel's "start-from-init" races postgres on a fresh
+      # install and its first-run DB migration dies outright ("unable to
+      # initialize the database ... connection refused") instead of
+      # retrying — the pod then restarts via CrashLoopBackOff until
+      # postgres happens to win the race. Reuses the postgres image
+      # (already pulled for the postgres Deployment) — no extra image pull.
+      initContainers:
+        - name: wait-for-postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h {{ include "lupid.componentName" (list $ "postgres") }} -p 5432 -U {{ .Values.postgres.user }}; do
+                echo "waiting for postgres..."
+                sleep 2
+              done
+      containers:
+        - name: zitadel
+          image: "{{ .Values.zitadel.image.repository }}:{{ .Values.zitadel.image.tag }}"
+          imagePullPolicy: {{ .Values.zitadel.image.pullPolicy }}
+          args:
+            - "start-from-init"
+            - "--masterkey"
+            - "$(ZITADEL_MASTERKEY)"
+            - "--tlsMode"
+            - "disabled"
+          env:
+            - name: ZITADEL_MASTERKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+                  key: ZITADEL_MASTERKEY
+            # ── Database (shared Postgres instance, separate "zitadel" DB) ──
+            - name: ZITADEL_DATABASE_POSTGRES_HOST
+              value: {{ include "lupid.componentName" (list $ "postgres") | quote }}
+            - name: ZITADEL_DATABASE_POSTGRES_PORT
+              value: "5432"
+            - name: ZITADEL_DATABASE_POSTGRES_DATABASE
+              value: {{ .Values.postgres.zitadelDb | quote }}
+            - name: ZITADEL_DATABASE_POSTGRES_USER_USERNAME
+              value: {{ .Values.postgres.user | quote }}
+            - name: ZITADEL_DATABASE_POSTGRES_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+                  key: ZITADEL_DB_PASSWORD
+            - name: ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE
+              value: "disable"
+            - name: ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME
+              value: {{ .Values.postgres.user | quote }}
+            - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+                  key: ZITADEL_DB_PASSWORD
+            - name: ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE
+              value: "disable"
+            # ── External access ──────────────────────────────────────────
+            - name: ZITADEL_EXTERNALSECURE
+              value: {{ .Values.zitadel.externalSecure | quote }}
+            - name: ZITADEL_EXTERNALPORT
+              value: {{ .Values.zitadel.externalPort | quote }}
+            - name: ZITADEL_EXTERNALDOMAIN
+              value: {{ .Values.zitadel.externalDomain | quote }}
+            # ── First-run bootstrap (ignored on subsequent starts) ───────
+            - name: ZITADEL_FIRSTINSTANCE_ORG_NAME
+              value: "Agentum System"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME
+              value: {{ .Values.zitadel.adminEmail | quote }}
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL
+              value: {{ .Values.zitadel.adminEmail | quote }}
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME
+              value: "Agentum"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME
+              value: "Admin"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+                  key: ZITADEL_ADMIN_PASSWORD
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED
+              value: "false"
+            - name: ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_MINLENGTH
+              value: "6"
+            - name: ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASUPPERCASE
+              value: "false"
+            - name: ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASLOWERCASE
+              value: "false"
+            - name: ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASNUMBER
+              value: "false"
+            - name: ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_HASSYMBOL
+              value: "false"
+            # A fresh v4 instance defaults Features.LoginV2.Required to true
+            # (cmd/defaults.yaml), which makes the core redirect every
+            # sign-in to a separate Next.js /ui/v2/login app. This chart
+            # doesn't deploy that container, so the console's "Continue
+            # with Zitadel" OIDC flow 404s on fresh installs. Pin it false
+            # so the instance keeps serving the built-in v1 hosted login
+            # (/ui/login/...) that ships in this same image. Harmless on
+            # in-place upgrades: DefaultInstance env vars only seed policy
+            # for instances created at first-run bootstrap and are ignored
+            # once an instance (and its Features row) already exists.
+            - name: ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED
+              value: "false"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED
+              value: "true"
+            # ── Machine user for programmatic API access (setup Job) ─────
+            - name: ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME
+              value: "agentum-setup"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME
+              value: "Agentum Setup Bot"
+            - name: ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE
+              value: "2099-01-01T00:00:00Z"
+            # V3b (2026-10, Zitadel v4 upgrade): v4 no longer prints the
+            # first-run machine-user PAT to stdout (verified empirically —
+            # v2.71.19 did, v4.19.4 doesn't log it anywhere at any level).
+            # Zitadel now writes it to this file path instead (see upstream
+            # cmd/setup/steps.yaml's FirstInstance.PatPath /
+            # ZITADEL_FIRSTINSTANCE_PATPATH). zitadel-setup-job.yaml mounts
+            # this SAME PVC read-only (viable because this chart targets a
+            # single k3s/k3d node — a second Pod on that one node can still
+            # mount a ReadWriteOnce PVC) and reads the file from there
+            # instead of scraping Pod logs. Written once, at first-instance
+            # bootstrap only — untouched on every subsequent start/upgrade.
+            {{- if .Values.zitadel.persistence.enabled }}
+            - name: ZITADEL_FIRSTINSTANCE_PATPATH
+              value: "/var/lib/zitadel/agentum-setup.pat"
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # Zitadel's image is distroless (no shell/curl/wget) — httpGet probes
+          # are performed by the kubelet itself, not exec'd in-container, so
+          # they work without a shell. `start-from-init` migrates + seeds the
+          # DB on first boot, which can take a while on a cold PVC.
+          startupProbe:
+            httpGet:
+              path: /debug/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /debug/healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /debug/healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.zitadel.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/zitadel
+      volumes:
+        - name: data
+          {{- if .Values.zitadel.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "lupid.componentName" (list $ "zitadel") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

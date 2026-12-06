@@ -1,0 +1,7 @@
+[
+  {
+    "code": "AgentIdNotUuid",
+    "severity": "Error",
+    "path": "/metadata/agent_id"
+  }
+]

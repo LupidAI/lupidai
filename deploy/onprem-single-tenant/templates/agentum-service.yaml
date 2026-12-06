@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "agentum") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "agentum") | nindent 4 }}
+spec:
+  type: {{ eq .Values.exposure.mode "nodeport" | ternary "NodePort" "ClusterIP" }}
+  ports:
+    - port: {{ .Values.agentum.service.apiPort }}
+      targetPort: api
+      protocol: TCP
+      name: api
+      {{- if and (eq .Values.exposure.mode "nodeport") .Values.exposure.nodePort.agentumApi }}
+      nodePort: {{ .Values.exposure.nodePort.agentumApi }}
+      {{- end }}
+    - port: {{ .Values.agentum.service.mcpPort }}
+      targetPort: mcp
+      protocol: TCP
+      name: mcp
+    - port: {{ .Values.agentum.service.mitmPort }}
+      targetPort: mitm
+      protocol: TCP
+      name: mitm
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "agentum") | nindent 4 }}

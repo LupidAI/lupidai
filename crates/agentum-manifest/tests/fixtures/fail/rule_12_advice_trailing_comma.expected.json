@@ -1,0 +1,7 @@
+[
+  {
+    "code": "AdviceParseError",
+    "severity": "Error",
+    "path": "/spec/policies/0/advice"
+  }
+]

@@ -1,0 +1,15 @@
+[package]
+name = "agentum-compliance"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-audit = { path = "../agentum-audit" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# Gap-3/Gap-5: log + emit metrics on data-quality failures (unknown
+# alert rule in overrides, malformed override JSON in the provider).
+tracing = { workspace = true }
+metrics = { workspace = true }

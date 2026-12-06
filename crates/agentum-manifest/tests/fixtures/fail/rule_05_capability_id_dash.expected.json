@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityIdMalformed",
+    "severity": "Error",
+    "path": "/spec/capabilities/0/id"
+  }
+]

@@ -1,0 +1,18 @@
+apiVersion: v2
+name: lupid-onprem
+description: >-
+  Single-node k3s deployment package for a single-tenant on-prem Lupid
+  (Agentum) central console: agentum, frontend, postgres, clickhouse, redis,
+  and zitadel (OIDC) with a k8s-native setup Job. No ScyllaDB — single-tenant
+  on-prem runs without the hot-path session/lease store (Task 1).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - lupid
+  - agentum
+  - on-prem
+  - single-tenant
+  - k3s
+maintainers:
+  - name: Lupid maintainers

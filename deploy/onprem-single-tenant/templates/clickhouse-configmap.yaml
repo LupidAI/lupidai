@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lupid.componentName" (list $ "clickhouse-config") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "clickhouse") | nindent 4 }}
+data:
+  # Mounted at /etc/clickhouse-server/config.d/ — merged over the image's
+  # default config.xml (ClickHouse's standard config.d override mechanism;
+  # no base config.xml edit needed). Brief: ~1.6 GiB soft memory ceiling
+  # under the 2Gi hard pod limit, TTL <= 3 days on ClickHouse's OWN
+  # system.* introspection logs, text_log disabled entirely. This is
+  # orthogonal to the agentum audit_events table (365-day TTL, created by
+  # ClickHouseAuditStore::ensure_schema() at agentum boot — see
+  # crates/agentum-audit/clickhouse_schema.sql and crates/agentum-audit/src/store.rs).
+  memory.xml: |
+    <clickhouse>
+      <max_server_memory_usage_to_ram_ratio>{{ .Values.clickhouse.maxServerMemoryUsageToRamRatio }}</max_server_memory_usage_to_ram_ratio>
+      <max_server_memory_usage>{{ .Values.clickhouse.maxServerMemoryUsageBytes }}</max_server_memory_usage>
+    </clickhouse>
+  # This ConfigMap is mounted as the ENTIRE /etc/clickhouse-server/config.d/
+  # directory (clickhouse-deployment.yaml volumeMount), which shadows —
+  # rather than merges with — the stock image's own config.d/docker_related_
+  # config.xml. That file is what normally widens ClickHouse's listen_host
+  # from the image's baked-in config.xml default (loopback-only: ::1 and
+  # 127.0.0.1) to 0.0.0.0/:: for container use. Without replacing it
+  # ourselves, the server starts and answers `/ping` from inside its own
+  # container (localhost) but refuses every connection from the pod network
+  # — kubelet's readiness/liveness probes (which hit the pod IP) and
+  # agentum's ClickHouseAuditStore (which connects over the Service DNS
+  # name) both get connection-refused. <listen_host> is a repeatable list in
+  # ClickHouse, so adding 0.0.0.0 here is additive alongside the base
+  # config's loopback entries — no "remove" needed.
+  network.xml: |
+    <clickhouse>
+      <listen_host>0.0.0.0</listen_host>
+    </clickhouse>
+  system-log-ttl.xml: |
+    <clickhouse>
+      <!-- Each of these tables already has a <partition_by> in ClickHouse's
+           own default config.xml (e.g. toYYYYMM(event_date)). config.d
+           merges are additive, not replacing — without explicitly removing
+           the inherited <partition_by>, the server refuses to start with
+           "Code: 36. BAD_ARGUMENTS: If 'engine' is specified for system
+           table, PARTITION BY parameters should be specified directly
+           inside 'engine' and 'partition_by' setting doesn't make sense."
+           (reproduced live: clickhouse-server exits ~2s after boot, every
+           time, on every host — not a flaky/environment issue). -->
+      <query_log>
+        <database>system</database>
+        <table>query_log</table>
+        <partition_by remove="1"/>
+        <engine>Engine = MergeTree PARTITION BY event_date ORDER BY event_time TTL event_date + INTERVAL {{ .Values.clickhouse.systemLogTtlDays }} DAY</engine>
+        <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+      </query_log>
+      <trace_log>
+        <database>system</database>
+        <table>trace_log</table>
+        <partition_by remove="1"/>
+        <engine>Engine = MergeTree PARTITION BY event_date ORDER BY event_time TTL event_date + INTERVAL {{ .Values.clickhouse.systemLogTtlDays }} DAY</engine>
+        <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+      </trace_log>
+      <metric_log>
+        <database>system</database>
+        <table>metric_log</table>
+        <partition_by remove="1"/>
+        <engine>Engine = MergeTree PARTITION BY event_date ORDER BY event_time TTL event_date + INTERVAL {{ .Values.clickhouse.systemLogTtlDays }} DAY</engine>
+        <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+        <collect_interval_milliseconds>1000</collect_interval_milliseconds>
+      </metric_log>
+      <part_log>
+        <database>system</database>
+        <table>part_log</table>
+        <partition_by remove="1"/>
+        <engine>Engine = MergeTree PARTITION BY event_date ORDER BY event_time TTL event_date + INTERVAL {{ .Values.clickhouse.systemLogTtlDays }} DAY</engine>
+        <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+      </part_log>
+      <asynchronous_metric_log>
+        <database>system</database>
+        <table>asynchronous_metric_log</table>
+        <partition_by remove="1"/>
+        <engine>Engine = MergeTree PARTITION BY event_date ORDER BY event_time TTL event_date + INTERVAL {{ .Values.clickhouse.systemLogTtlDays }} DAY</engine>
+        <flush_interval_milliseconds>7000</flush_interval_milliseconds>
+      </asynchronous_metric_log>
+      <!-- Disabling: an empty element with remove="1" deletes the default
+           config.xml entry so the server never creates/writes system.text_log. -->
+      <text_log remove="1"/>
+    </clickhouse>

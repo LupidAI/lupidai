@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lupid.componentName" (list $ "postgres-init") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "postgres") | nindent 4 }}
+data:
+  # Mounted at /docker-entrypoint-initdb.d/ — runs once, only against a fresh
+  # (empty) PGDATA volume, same convention docker-compose.yml's
+  # infra/postgres-init/ uses. Creates the second database Zitadel owns on
+  # this same Postgres instance (mirrors infra/postgres-init/02_zitadel.sql;
+  # kept as a fresh copy here so this chart stays self-contained under
+  # deploy/onprem-single-tenant/).
+  02_zitadel.sql: |
+    SELECT 'CREATE DATABASE {{ .Values.postgres.zitadelDb }}'
+    WHERE NOT EXISTS (
+      SELECT FROM pg_database WHERE datname = '{{ .Values.postgres.zitadelDb }}'
+    )\gexec
+
+    GRANT ALL PRIVILEGES ON DATABASE {{ .Values.postgres.zitadelDb }} TO {{ .Values.postgres.user }};

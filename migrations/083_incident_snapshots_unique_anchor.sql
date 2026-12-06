@@ -1,0 +1,53 @@
+-- Migration 083: Add UNIQUE(tenant_id, anchor_event_id) on incident_snapshots
+-- and re-document the deduplication contract.
+--
+-- Background
+-- ----------
+-- Migration 082 introduced the pointer table for incident snapshots. The
+-- auto-capture background subscriber dedupes by SELECT-then-INSERT against
+-- (tenant_id, anchor_event_id). That is correct under the current "one
+-- subscriber per recorder" architecture, but a future change that spawns
+-- a second auto-capture worker (e.g., a redundant fan-out replica during
+-- rolling restarts) could race two inserts in.
+--
+-- This migration enforces dedup at the storage layer so the application's
+-- INSERT is unconditional and a duplicate fails fast with a portable
+-- unique-violation error. The route handler converts that into "the
+-- snapshot already exists" by re-fetching the existing row.
+--
+-- Why (tenant_id, anchor_event_id) and not just anchor_event_id
+-- -------------------------------------------------------------
+-- anchor_event_id is a UUID and is globally unique across tenants in
+-- practice, but the tenant_id-scoped predicate matches every other
+-- query path on this table (the list endpoint, the dedup SELECT, the
+-- retention sweep). Keeping the constraint tenant-scoped also avoids
+-- coupling the dedup decision to a global lookup.
+--
+-- Forward-compat note: this migration assumes the table has no existing
+-- duplicate (tenant_id, anchor_event_id) rows. The prior SELECT-then-
+-- INSERT dedup made a duplicate vanishingly unlikely (one subscriber, no
+-- retry path), but if any are present from manual creates that raced an
+-- auto-capture in the same tick, the ALTER will fail. Resolve by
+-- deleting the older of the two (`ORDER BY created_at DESC`) before
+-- re-running.
+--
+-- Deploy hazard
+-- -------------
+-- `ALTER TABLE ... ADD CONSTRAINT UNIQUE` acquires an `ACCESS EXCLUSIVE`
+-- lock on `incident_snapshots` while the supporting unique index is
+-- built. For the typical small footprint of this table (pointer rows,
+-- 90-day retention) the lock is held for milliseconds. For an
+-- exceptionally large deployment (millions of pointer rows) prefer the
+-- two-step concurrent path:
+--
+--   CREATE UNIQUE INDEX CONCURRENTLY uq_incident_snapshots_tenant_anchor
+--     ON incident_snapshots (tenant_id, anchor_event_id);
+--   ALTER TABLE incident_snapshots
+--     ADD CONSTRAINT uq_incident_snapshots_tenant_anchor
+--     UNIQUE USING INDEX uq_incident_snapshots_tenant_anchor;
+--
+-- which only takes a brief lock during the constraint promotion.
+
+ALTER TABLE incident_snapshots
+    ADD CONSTRAINT uq_incident_snapshots_tenant_anchor
+    UNIQUE (tenant_id, anchor_event_id);

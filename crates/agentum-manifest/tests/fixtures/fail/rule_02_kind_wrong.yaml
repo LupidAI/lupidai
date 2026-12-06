@@ -1,0 +1,7 @@
+apiVersion: lupid.dev/v1
+kind: PolicyBundle
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator

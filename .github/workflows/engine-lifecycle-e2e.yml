@@ -1,0 +1,177 @@
+name: Engine lifecycle e2e (x86_64 + aarch64)
+
+# R11 (issue #11 / WS6): install → enrol → restart → upgrade → uninstall of
+# the REAL endpoint engine on real root + systemd VMs (GitHub-hosted
+# ubuntu-24.04 / ubuntu-24.04-arm runners), against a real central:
+#   * the one command with only the project token (no ids, no shared secret);
+#   * restart resumes from the device key (no re-enrol, no ENROLLMENT FAILED);
+#   * upgrade V1 → V2 through the signed target, with HTTPS from a non-root
+#     process probed every 0.5 s (disruption bounded, rules survive);
+#   * uninstall --purge leaves no unit, files, state or netfilter rules.
+# The checks live in scripts/e2e/engine-lifecycle.sh (runnable on any root
+# lab host too).
+
+on:
+  pull_request:
+    paths:
+      - "crates/agentum-shield/**"
+      - "crates/agentum-shield-proxy/**"
+      - "crates/agentum-api/src/routes/device.rs"
+      - "crates/agentum-api/src/routes/launcher.rs"
+      - "crates/agentum-api/src/routes/engine_dist.rs"
+      - "crates/agentum-api/src/routes/engine_policy.rs"
+      - "crates/agentum-api/src/routes/endpoint_logs.rs"
+      - "crates/agentum-api/src/routes/policies.rs"
+      - "crates/agentum-api/src/middleware/auth.rs"
+      - "crates/agentum-core/src/enrol_token.rs"
+      - "crates/agentum-core/src/device_credential.rs"
+      - "crates/agentum-core/src/engine_version.rs"
+      - "crates/agentum-core/src/engine_target.rs"
+      - "crates/agentum-audit-endpoint/**"
+      - "scripts/engine-install.sh"
+      - "scripts/build-shield-artifacts.sh"
+      - "scripts/intercept.sh"
+      - "scripts/e2e/**"
+      - ".github/workflows/engine-lifecycle-e2e.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lifecycle:
+    name: lifecycle (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    env:
+      V1: 0.0.1-e2e.1
+      V2: 0.0.1-e2e.2
+      CENTRAL: http://127.0.0.1:7071
+      DATABASE_URL: postgres://agentum:agentum_secret@localhost:5432/agentum
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            llvm-dev libclang-dev clang pkg-config libssl-dev protobuf-compiler \
+            nftables postgresql-client jq
+
+      - name: Rust toolchains
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install nightly --profile minimal --component rust-src
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin/bpf-linker
+            ~/.cargo/bin/sqlx
+            target
+            crates/agentum-ebpf/target
+            crates/agentum-ebpf-uprobe/target
+          key: e2e-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'crates/agentum-ebpf*/Cargo.lock') }}
+          restore-keys: e2e-${{ matrix.arch }}-
+
+      - name: Cargo tools (bpf-linker, sqlx-cli)
+        run: |
+          command -v bpf-linker || cargo install bpf-linker --locked --version '^0.10'
+          command -v sqlx || cargo install sqlx-cli --locked --no-default-features --features rustls,postgres
+
+      - name: Lab secrets
+        run: |
+          {
+            echo "AGENTUM_OPERATOR_SECRET_HEX=$(openssl rand -hex 32)"
+            echo "AGENTUM_SERVICE_SECRET_HEX=$(openssl rand -hex 32)"
+            echo "AGENTUM_ENCRYPTION_KEY_HEX=$(openssl rand -hex 32)"
+            echo "AGENTUM_CAPABILITY_SECRET_HEX=$(openssl rand -hex 32)"
+            echo "AGENTUM_POLICY_PUBLISHER_KEY_HEX=$(openssl rand -hex 32)"
+            echo "ZITADEL_MASTERKEY=$(openssl rand -hex 16)"
+          } > "$RUNNER_TEMP/e2e.env"
+          # compose may require more interpolation vars; fill any it names.
+          for _ in 1 2 3 4 5 6 7 8; do
+            v=$(docker compose --env-file "$RUNNER_TEMP/e2e.env" config -q 2>&1 | grep -oE "required variable [A-Z0-9_]+" | head -1 | awk '{print $3}')
+            [ -z "$v" ] && break
+            echo "$v=$(openssl rand -hex 16)" >> "$RUNNER_TEMP/e2e.env"
+          done
+
+      - name: Data tier (Postgres, ClickHouse, Scylla, Redis)
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/e2e.env" up -d postgres clickhouse scylla redis
+          until docker compose --env-file "$RUNNER_TEMP/e2e.env" exec -T postgres pg_isready -U agentum; do sleep 2; done
+          for i in $(seq 1 120); do
+            docker compose --env-file "$RUNNER_TEMP/e2e.env" exec -T scylla cqlsh -e "describe keyspaces" >/dev/null 2>&1 && break
+            sleep 3
+          done
+          make migrate
+
+      - name: Build central + engine bundles V1 and V2
+        run: |
+          cargo build --bin agentum
+          ./scripts/build-shield-artifacts.sh --version="$V1"
+          ./scripts/build-shield-artifacts.sh --version="$V2"
+          ls -l dist/
+
+      - name: Start central
+        run: |
+          set -a; . "$RUNNER_TEMP/e2e.env"; set +a
+          export AGENTUM__OPERATOR_SECRET_HEX="$AGENTUM_OPERATOR_SECRET_HEX" \
+                 AGENTUM__ENCRYPTION_KEY_HEX="$AGENTUM_ENCRYPTION_KEY_HEX" \
+                 AGENTUM__CAPABILITY_SECRET_HEX="$AGENTUM_CAPABILITY_SECRET_HEX" \
+                 AGENTUM_PUBLIC_API_URL="$CENTRAL" \
+                 AGENTUM_ENGINE_DIST_DIR="$PWD/dist" \
+                 RUST_LOG=agentum=info,agentum_api=info
+          nohup ./target/debug/agentum serve > "$RUNNER_TEMP/central.log" 2>&1 &
+          for i in $(seq 1 90); do curl -fsS "$CENTRAL/health" >/dev/null && break; sleep 2; done
+          curl -fsS "$CENTRAL/engine/releases/latest/linux-${{ matrix.arch }}"
+
+      - name: Engine lifecycle
+        run: |
+          set -a; . "$RUNNER_TEMP/e2e.env"; set +a
+          # Pass ONLY what the test needs. Central's own secrets (e.g.
+          # AGENTUM_SERVICE_SECRET_HEX) must not leak into the host's
+          # environment — the installer would honour them, and the test
+          # asserts a device holds no shared secret.
+          sudo env -i "PATH=$PATH" "HOME=/root" \
+            "CENTRAL=$CENTRAL" "V1=$V1" "V2=$V2" "DATABASE_URL=$DATABASE_URL" \
+            "AGENTUM_OPERATOR_SECRET_HEX=$AGENTUM_OPERATOR_SECRET_HEX" \
+            bash scripts/e2e/engine-lifecycle.sh
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u agentum-shield --no-pager | tail -200 || true
+          tail -200 "$RUNNER_TEMP/central.log" || true
+          sudo nft list ruleset || true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: engine-lifecycle-${{ matrix.arch }}-logs
+          path: ${{ runner.temp }}/central.log
+          retention-days: 7

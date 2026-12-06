@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+spec:
+  type: {{ eq .Values.exposure.mode "nodeport" | ternary "NodePort" "ClusterIP" }}
+  ports:
+    - port: {{ .Values.frontend.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+      {{- if and (eq .Values.exposure.mode "nodeport") .Values.exposure.nodePort.frontend }}
+      nodePort: {{ .Values.exposure.nodePort.frontend }}
+      {{- end }}
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "frontend") | nindent 4 }}

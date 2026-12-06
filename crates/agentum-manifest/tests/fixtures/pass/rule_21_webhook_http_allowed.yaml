@@ -1,0 +1,13 @@
+# http:// is permitted (warning only) when allow_http: true is set.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  enrichment:
+    webhooks:
+      - id: dev_webhook
+        url: http://localhost:4000/enrich
+        allow_http: true

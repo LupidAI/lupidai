@@ -1,0 +1,15 @@
+-- Correct migration 200's require_two_person backfill (ENGINE-LIVE-ASSESSMENT 2026-06-20).
+--
+-- 200 added `tenant_settings.require_two_person SMALLINT DEFAULT 1`. Postgres
+-- applies a column DEFAULT to EXISTING rows on ADD COLUMN, so 200 silently
+-- backfilled already-onboarded tenants to 1 (two-person ENFORCED) — contradicting
+-- 200's stated intent ("existing rows stay NULL/OFF") and retroactively blocking
+-- single-operator tenants from self-approving revisions (verified live: the running
+-- tenant was flipped to 1).
+--
+-- Forward-only correction: reset the backfilled rows to NULL (OFF). 200 shipped in
+-- the same change-set as this fix, so no operator has intentionally enabled the flag
+-- yet — every `1` present is the erroneous backfill. The column DEFAULT stays 1, so
+-- NEW tenant_settings rows still get the secure two-person-ON posture; existing
+-- tenants stay legacy-OFF until an operator explicitly opts in via the setting.
+UPDATE tenant_settings SET require_two_person = NULL WHERE require_two_person = 1;

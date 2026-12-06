@@ -1,0 +1,17 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: real_cap
+      default_enabled: false
+      risk: medium
+  policies:
+    - id: p_orphan
+      default_enabled: false
+      risk: medium
+      capability: ghost_cap
+      cedar: "permit(principal, action, resource);"

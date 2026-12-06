@@ -1,0 +1,153 @@
+[package]
+name = "agentum-pdp"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+description = "Agentum local PDP sidecar — syncs Cedar policies and serves fast local authorization decisions"
+
+[lib]
+name = "agentum_pdp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agentum-pdp"
+path = "src/main.rs"
+
+# ENG-2: local manifest → Cedar → seed EnforcementBundle authoring CLI. Lives
+# in the engine crate set (ships in the public lupid-engine repo); does NOT
+# disturb the server's env-driven `main.rs` entry point.
+[[bin]]
+name = "lupid-bundle"
+path = "src/bin/lupid-bundle.rs"
+
+# ENG-3: reference mock-central — serves a locally-authored bundle over HTTP
+# + SSE invalidation + an audit sink so a local PDP can run the full engine
+# loop with no proprietary central. Reuses the ENG-2 manifest→bundle compile
+# path; does NOT disturb the server's env-driven `main.rs` entry point.
+[[bin]]
+name = "mock-central"
+path = "src/bin/mock-central.rs"
+
+[dependencies]
+# ENG-4: depend on the sqlx-free `agentum-authz-core` (advice parser, deny
+# codes, declared-tools fence, entity builder) instead of `agentum-authz` so the
+# PDP no longer pulls `sqlx` / the Postgres-backed policy store transitively.
+# The PDP only uses moved symbols (`HitlAdvice`, `DenyCode`, `collect_advice`,
+# `validate_advice_annotations`, `check_declared_tools_with_posture`,
+# `PostureDecision`, `OwnedMcpServerView`, `build_entities`).
+agentum-authz-core = { path = "../agentum-authz-core" }
+agentum-policy-bundle = { path = "../agentum-policy-bundle" }
+# R23: the neutral policy model — context v3 builders (`from_untrusted`,
+# `Ctx`), tool descriptors, the MCP directory and the argument hash. Leaf crate
+# (serde/serde_json/sha2), already in the graph through agentum-authz-core.
+agentum-policy-model = { path = "../agentum-policy-model" }
+# ENG-2: the local `lupid-bundle init` CLI compiles a customer manifest →
+# Cedar → seed EnforcementBundle offline. agentum-manifest is DB-free
+# (serde/serde_yaml/regex/uuid/thiserror/agentum-identity-schema) so this adds
+# no Postgres/Scylla/ClickHouse pull — the engine crate set stays standalone.
+agentum-manifest = { path = "../agentum-manifest" }
+# AGN-2d: direct dep so `resolve_dimensions` + `ResolverInputs` are importable in
+# `proxy.rs` to run identity-schema dimension resolution on the zero-code R22
+# plane. Previously only a transitive dep via `agentum-manifest`. Leaf crate
+# (serde/regex/uuid/thiserror only) — no dependency cycle, no DB pull.
+agentum-identity-schema = { path = "../agentum-identity-schema" }
+# R22: LLM reverse-proxy plane. Neutral crates only (allowed per CLAUDE.md
+# zero-code-sharing rule — these are the shared MITM/LLM-filter building blocks
+# used by both cloud gateway and endpoint shield-proxy).
+agentum-mitm-core = { path = "../agentum-mitm-core" }
+agentum-llm-filter = { path = "../agentum-llm-filter" }
+agentum-llm-domains = { path = "../agentum-llm-domains" }
+# VG-09b Phase 1: the canonical DLP taxonomy (`FindingKind` / `Severity`).
+# Used by the R22 request-path DLP credential floor — a credential-class kind
+# blocks; `generic_high_entropy` / PII stay observe-only. Neutral crate,
+# already pulled transitively via agentum-mitm-core; declared directly so the
+# credential set derives from the enum (drift-proof) rather than string
+# literals.
+agentum-dlp = { path = "../agentum-dlp" }
+agentum-local-ca = { path = "../agentum-local-ca" }
+# Referenced only by the `MitmContext::device_tool_policy` return type
+# (`DeviceToolPolicy`) — a neutral model type. Always returns `None` here.
+agentum-core = { path = "../agentum-core" }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+once_cell = { workspace = true }
+dashmap = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+cedar-policy = { workspace = true }
+reqwest = { workspace = true }
+reqwest-eventsource = "0.6"
+futures = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+# eP0e: per-tenant prompt-capture sampling — one cheap rng draw on the
+# already-buffered R22 request path to decide whether to attach the masked
+# prompt. Workspace-versioned (rand is a workspace dependency).
+rand = { workspace = true }
+# eP2b — gzip the R22 audit up-channel. reqwest's `gzip` feature only
+# decompresses RESPONSES, so the request body must be compressed manually.
+# Direct (non-workspace) dep mirroring crates/agentum-gateway/Cargo.toml.
+flate2 = "1"
+hex = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+# VG-15-S5: verify the Ed25519-signed EngineConfig from central using the
+# already-distributed policy-publisher public key (same key/algorithm central
+# uses in `GlobalPolicyStore::sign_bytes_hex`). Verify-only on the engine.
+ed25519-dalek = { workspace = true }
+aes-gcm = { workspace = true }
+arc-swap = { workspace = true }
+mimalloc = { workspace = true }
+tower-http = { workspace = true }
+tower = { workspace = true }
+hyper-util = { workspace = true }
+hyper = { workspace = true }
+libc = { workspace = true }
+ahash = { workspace = true }
+moka = { workspace = true }
+rayon = { workspace = true }
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+# ENG-1: optional JSON Schema derivation for the public `EnforcementBundle`
+# contract. Off by default so the PDP build stays lean; the `schema` feature
+# pulls it in and cascades to agentum-core + agentum-policy-bundle so the
+# nested-type derives line up. The committed schema is generated by the
+# `schema_gate` test under this feature.
+schemars = { workspace = true, optional = true }
+
+[features]
+# ENG-1: derive `schemars::JsonSchema` on `EnforcementBundle` + every nested
+# type, and enable the matching `schema` feature on the crates owning those
+# nested types so the derive cascade is consistent.
+schema = ["dep:schemars", "agentum-core/schema", "agentum-policy-bundle/schema"]
+
+[dev-dependencies]
+# R21: the shipped-policy sweep and the R22 MCP-context tests evaluate the
+# policy text the product's own rule builder generates. Leaf crate (serde only).
+agentum-policy-dsl = { path = "../agentum-policy-dsl" }
+http-body-util = { workspace = true }
+tower = { workspace = true }
+reqwest = { workspace = true }
+tokio = { workspace = true }
+criterion = { version = "0.5", features = ["html_reports"] }
+tempfile = "3"
+wiremock = "0.6"
+# SCHEMA-DIM-PII-R22: dimension-masking test encodes 32-byte secrets as
+# base64-std to match the `LUPID_PII_*` env-var format the masker reads.
+base64 = { workspace = true }
+# internal_gateway_live_verify throwaway harness: decompress the gzip audit up-channel body.
+flate2 = "1"
+
+[[bench]]
+name = "engine_bench"
+harness = false
+
+[[bench]]
+name = "transport"
+harness = false

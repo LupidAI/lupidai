@@ -1,0 +1,43 @@
+[package]
+name = "agentum-identity"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-core = { path = "../agentum-core" }
+ed25519-dalek = { workspace = true }
+jsonwebtoken = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+aes-gcm = { workspace = true }
+rand = { workspace = true }
+base64 = { workspace = true }
+hex = { workspace = true }
+ciborium = "0.2"
+tracing = { workspace = true }
+pkcs8 = { workspace = true }
+moka = { workspace = true }
+reqwest = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+
+[features]
+# S1 hygiene H2 — exposes `ScopeIndexPopulator::tick_once_for_test` for
+# the integration-test crate. Production callers go through the 60 s
+# `run` loop; this feature is the only way cross-crate code can drive
+# the populator on demand.
+test-utils = []
+
+[dev-dependencies]
+sqlx = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+wiremock = "0.6"
+rsa = { version = "0.9", features = ["pem"] }

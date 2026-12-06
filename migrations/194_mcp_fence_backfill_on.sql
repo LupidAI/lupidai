@@ -1,0 +1,15 @@
+-- 194_mcp_fence_backfill_on.sql
+--
+-- Safe-by-default backfill (CLAUDE.md cardinal rule + ADR-0007). Migration 193
+-- set the `mcp_fence_enabled` column DEFAULT to 1 for NEW rows, but any
+-- pre-existing `tenant_settings` row with a NULL value still resolved OFF via
+-- the app-side fallback. Flip those NULL rows ON so only authorized MCP
+-- servers/tools work by default.
+--
+-- Operators that EXPLICITLY opted out (mcp_fence_enabled = 0) are untouched:
+-- the predicate matches NULL only. Forward-only, data-only (no schema change).
+--
+-- NOTE: after this lands, a tenant with the fence ON and ZERO mcp_server_access
+-- grants will DENY all MCP tool calls. That is the intended secure posture;
+-- such tenants must grant access in the MCP module.
+UPDATE tenant_settings SET mcp_fence_enabled = 1 WHERE mcp_fence_enabled IS NULL;

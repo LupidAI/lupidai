@@ -1,0 +1,84 @@
+{{- /*
+engine-edge: unprivileged nginx between the engine load balancer
+(templates/engine-lb.yaml) and the agentum API. Stateless, 2 replicas spread
+across nodes; config in templates/engine-edge-configmap.yaml.
+*/ -}}
+{{- if .Values.engineLoadBalancer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lupid.componentName" (list $ "engine-edge") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "engine-edge") | nindent 4 }}
+spec:
+  replicas: {{ .Values.engineLoadBalancer.edge.replicas }}
+  selector:
+    matchLabels:
+      {{- include "lupid.selectorLabels" (list $ "engine-edge") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "engine-edge") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/engine-edge-configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "lupid.selectorLabels" (list $ "engine-edge") | nindent 20 }}
+      containers:
+        - name: nginx
+          image: {{ required "engineLoadBalancer.edge.image must be set (a digest-pinned nginx-unprivileged image)" .Values.engineLoadBalancer.edge.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /edge-healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.engineLoadBalancer.edge.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: conf
+          configMap:
+            name: {{ include "lupid.componentName" (list $ "engine-edge") }}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

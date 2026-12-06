@@ -1,0 +1,7 @@
+[
+  {
+    "code": "ApiVersionMissingOrWrong",
+    "severity": "Error",
+    "path": "/apiVersion"
+  }
+]

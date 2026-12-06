@@ -1,0 +1,7 @@
+[
+  {
+    "code": "DeployTargetNotInAllowedSet",
+    "severity": "Error",
+    "path": "/spec/deploy/target"
+  }
+]

@@ -1,0 +1,18 @@
+# One of the two capabilities is shared, but only both-shared exempts.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: alpha
+      default_enabled: false
+      risk: medium
+      shared: true
+      tools: [t]
+    - id: beta
+      default_enabled: false
+      risk: medium
+      tools: [t]

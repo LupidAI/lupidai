@@ -1,0 +1,69 @@
+name: Identity Schema Validator Parity
+
+# S1-12a — pin the Rust + TS manifest validators to each other.
+#
+# Both implementations classify the same reject corpus by the same
+# `code` string; this gate fails the PR if either validator drifts.
+# Build-only; no datastore needed.
+
+on:
+  pull_request:
+    paths:
+      - 'crates/agentum-identity-schema/**'
+      - 'sdk/typescript/src/manifest/**'
+      - 'sdk/typescript/src/index.ts'
+      - 'sdk/typescript/scripts/parity-check.mjs'
+      - 'sdk/typescript/tests/manifest/fixtures/**'
+      - '.github/workflows/identity-schema-parity.yml'
+  push:
+    branches: ["main"]
+    paths:
+      - 'crates/agentum-identity-schema/**'
+      - 'sdk/typescript/src/manifest/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Cross-validator parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: identity-schema-parity
+          # Restrict cache to the parity bin's dep graph — the workspace
+          # builds touched by `-p agentum-identity-schema --bin validate-cli`
+          # are a small subset of the full workspace.
+
+      - name: Build Rust validator
+        run: cargo build --release -p agentum-identity-schema --bin validate-cli
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'sdk/typescript/package-lock.json'
+
+      - name: Install SDK deps
+        working-directory: sdk/typescript
+        run: npm ci
+
+      - name: Build SDK bundle
+        working-directory: sdk/typescript
+        run: npm run build
+
+      - name: Run parity check
+        working-directory: sdk/typescript
+        env:
+          RUST_VALIDATE_CLI: ${{ github.workspace }}/target/release/validate-cli
+        run: node scripts/parity-check.mjs

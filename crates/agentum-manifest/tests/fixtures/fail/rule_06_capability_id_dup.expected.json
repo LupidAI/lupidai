@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityIdDuplicate",
+    "severity": "Error",
+    "path": "/spec/capabilities/1/id"
+  }
+]

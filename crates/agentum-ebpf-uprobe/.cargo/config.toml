@@ -1,0 +1,14 @@
+# Target-specific linker flags so `cargo build --target bpfel-unknown-none`
+# works end-to-end without needing env-var overrides. The rustc target
+# picks up the host CPU by default — on machines whose CPU is newer
+# than bpf-linker's feature set (e.g. Intel Arrowlake), that causes a
+# `--cpu <unknown>` rejection. Pinning `-C target-cpu=v3` tells LLVM
+# to emit portable BPF-class code that bpf-linker always accepts.
+
+[target.bpfel-unknown-none]
+rustflags = ["-C", "target-cpu=v3"]
+
+# Always build for the BPF target from this directory; avoids needing
+# `--target bpfel-unknown-none` on the command line.
+[build]
+target = "bpfel-unknown-none"

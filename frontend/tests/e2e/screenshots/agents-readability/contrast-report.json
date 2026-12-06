@@ -1,0 +1,12 @@
+[
+  {
+    "selector": "span.text-[13px].font-bold.tracking-[0.12em]",
+    "text": "Status",
+    "fontSize": "13px",
+    "color": "rgb(120, 120, 110)",
+    "bg": "transparent → [15,15,14]",
+    "ratio": 4.3,
+    "required": 4.5,
+    "pass": false
+  }
+]

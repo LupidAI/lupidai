@@ -1,0 +1,96 @@
+name: PII Rust/TS Parity Gate
+
+# Y09 — pin the Rust `agentum-dlp::Detector` and the TS
+# `@lupid/sdk-js` PII scanner to one another via three checks:
+#
+#   1. Hash drift  — sha256 of pii-patterns/default.yaml matches the
+#                    `yamlSourceHash` constant embedded in the TS
+#                    artifact at sdk/typescript/src/pii/pii-patterns-embedded.ts
+#                    (catches "edited YAML, forgot to re-run prebuild").
+#   2. Rust test   — `cargo test -p agentum-dlp --test parity` walks the
+#                    fixture corpus in `pii-patterns/parity-tests.yaml`
+#                    and asserts every non-shadowed pattern's matches.
+#   3. TS test     — `npm test --testPathPattern=parity` does the same
+#                    on the TS side (Y09b — file landed by the TS-fixer).
+#
+# Build-only; no datastore needed. Path-filtered so unrelated PRs
+# (frontend, endpoint crates, docs) don't pay the runtime cost.
+# Total wall time target: <5 min.
+
+on:
+  pull_request:
+    paths:
+      - 'pii-patterns/**'
+      - 'crates/agentum-dlp/**'
+      - 'sdk/typescript/src/pii/**'
+      - 'sdk/typescript/scripts/generate-pii-patterns.mjs'
+      - 'sdk/typescript/tests/pii/**'
+      - 'scripts/check-pii-yaml-hash.sh'
+      - '.github/workflows/pii-parity.yml'
+  push:
+    branches: ["main"]
+    paths:
+      - 'pii-patterns/**'
+      - 'crates/agentum-dlp/**'
+      - 'sdk/typescript/src/pii/**'
+      - 'sdk/typescript/scripts/generate-pii-patterns.mjs'
+      - 'sdk/typescript/tests/pii/**'
+      - 'scripts/check-pii-yaml-hash.sh'
+      - '.github/workflows/pii-parity.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Rust + TS PII parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # ── Step 1: YAML hash drift ──────────────────────────────────────
+      #
+      # Cheap shell check — no Rust toolchain, no Node install needed.
+      # Runs first so an obvious "forgot to regenerate" PR fails before
+      # we burn CI minutes on `cargo build`.
+      - name: Check PII YAML hash drift
+        run: bash scripts/check-pii-yaml-hash.sh
+
+      # ── Step 2: Rust parity test ─────────────────────────────────────
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: pii-parity
+
+      - name: Rust parity test (`cargo test -p agentum-dlp --test parity`)
+        run: cargo test -p agentum-dlp --test parity
+        env:
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+
+      # ── Step 3: TS parity test ───────────────────────────────────────
+      #
+      # The TS test (Y09b) reads the same `pii-patterns/parity-tests.yaml`
+      # and asserts the same expected matches. Until Y09b lands, the
+      # `--testPathPattern=parity` filter matches nothing and Jest's
+      # `--passWithNoTests` flag (`sdk/typescript/package.json`) keeps
+      # this step green — by design, so Y09a can land independently.
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'sdk/typescript/package-lock.json'
+
+      - name: Install SDK deps
+        working-directory: sdk/typescript
+        run: npm ci
+
+      - name: TS parity test (`npm test --testPathPattern=parity`)
+        working-directory: sdk/typescript
+        run: npm test -- --testPathPattern=parity

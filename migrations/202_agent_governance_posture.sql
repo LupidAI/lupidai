@@ -1,0 +1,12 @@
+-- GOVERNED-CAPABILITY-LIFECYCLE Phase A: per-agent governance posture.
+--
+-- Adds a NULLABLE `governance_posture` column to `agents`. The value is one
+-- of the wire strings 'observe' | 'enforce'; NULL means "inherit" — the EXACT
+-- legacy declared-tools fence behavior (empty declared = no fence /
+-- allow-through; non-empty = fence blocks undeclared). NO default is set, so
+-- every existing row stays NULL and no agent is loosened or tightened.
+--
+-- Forward-only, no down migration (per repo convention). The fence reads this
+-- via the EnforcementBundle (`governance_posture`); a NULL ships as an omitted
+-- field that the bundle's `#[serde(default)]` decodes back to None (inherit).
+ALTER TABLE agents ADD COLUMN governance_posture TEXT;

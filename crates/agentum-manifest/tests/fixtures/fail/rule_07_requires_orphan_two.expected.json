@@ -1,0 +1,12 @@
+[
+  {
+    "code": "CapabilityRequiresOrphan",
+    "severity": "Error",
+    "path": "/spec/capabilities/0/requires/0"
+  },
+  {
+    "code": "CapabilityRequiresOrphan",
+    "severity": "Error",
+    "path": "/spec/capabilities/0/requires/1"
+  }
+]

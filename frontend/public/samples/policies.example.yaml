@@ -1,0 +1,19 @@
+# Sample Cedar-policy bulk-import fixture.
+# Replace agent_id values with real UUIDs from your tenant.
+# Drop this file into /policies/import and click Apply.
+
+policies:
+  - agent_id: 00000000-0000-0000-0000-000000000001
+    cedar: |
+      permit(
+        principal == Agentum::Agent::"00000000-0000-0000-0000-000000000001",
+        action == Agentum::Action::"http.get",
+        resource
+      );
+  - agent_id: 00000000-0000-0000-0000-000000000002
+    cedar: |
+      forbid(
+        principal == Agentum::Agent::"00000000-0000-0000-0000-000000000002",
+        action in [Agentum::Action::"tool:write"],
+        resource is Agentum::Resource
+      );

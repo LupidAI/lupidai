@@ -1,0 +1,7 @@
+[
+  {
+    "code": "ApprovalTimeoutUnparseable",
+    "severity": "Error",
+    "path": "/spec/approval/rules/0/timeout"
+  }
+]

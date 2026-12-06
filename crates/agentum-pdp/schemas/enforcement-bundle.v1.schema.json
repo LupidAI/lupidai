@@ -1,0 +1,343 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agentum EnforcementBundle (v1)",
+  "description": "Per-agent enforcement bundle — Cedar policy text plus the metadata used to build entity attributes when evaluating a request.\n\n`policy` and `policy_hash` round-trip with the policy text. The other fields are populated by the bundle endpoint; until it lands they remain at their `Default` (empty) values.",
+  "type": "object",
+  "required": [
+    "agent_id",
+    "policy",
+    "policy_hash"
+  ],
+  "properties": {
+    "agent_id": {
+      "description": "Stable agent identifier this bundle governs. Process-level identity; not folded into `content_hash` (not a policy input).",
+      "type": "string"
+    },
+    "agent_status": {
+      "description": "Agent lifecycle status (one of `\"active\"`, `\"provisioning\"`, `\"inactive\"`, `\"suspended\"`, `\"quarantined\"`, `\"decommissioned\"`). Sourced from `agents.status` on the central side. Defaults to `\"active\"` so a central that omits the field keeps producing allowing bundles. The PDP's `authorize_with_context` short-circuits to `deny` with `deny_code = \"deny_agent_inactive\"` for any non-`\"active\"` value (fail-CLOSED on unknown strings).",
+      "default": "active",
+      "type": "string"
+    },
+    "argument_blocklist": {
+      "description": "Argument-level deny tokens — wired by the bundle endpoint; unused by the engine in v1.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "behavior_analytics": {
+      "description": "Per-tenant behavior-analytics opt-in (`tenant_settings. behavior_analytics`). eP1 consumes this to enable the richer governed-turn dataset (responses + tool sequences + enrichment). `#[serde(default)]` → `false` (opt-out) for older centrals; independent of the audit floor above.",
+      "default": false,
+      "type": "boolean"
+    },
+    "capabilities": {
+      "description": "Capability flags exposed via `principal.capabilities.<name>`.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": true
+    },
+    "declared_tools": {
+      "description": "Tool names exposed via `principal.declared_tools`.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "dimension_pii": {
+      "description": "Per-dimension Stage-A PII mode, projected from `agent_schemas.definition` (`dimensions[*].pii`). Key: dimension name; value: the lowercase wire mode (`\"none\" | \"hash\" | \"tokenize\" | \"drop\"`). The R22 emit path applies this to the resolved `X-Agentum-Dimensions` values BEFORE shipping audit (`apply_dimension_pii`), so a declared `pii: tokenize`/`hash`/`drop` dimension is never stored RAW in ClickHouse on the zero-code plane (the SDK's Stage-A masking does not run on the `withAgentumContext` raw-dimensions path, and central ingest deliberately never re-masks).\n\nOnly `hash`/`tokenize`/`drop` entries are masked; `none` and any dimension absent from this map are passed through verbatim. An EMPTY map (no schema, or older central) means no masking — a no-schema agent is byte-for-byte unaffected.\n\n`#[serde(default)]` so older central versions (no field) deserialise into an empty map and older PDPs ignore it — additive, no wire-version bump.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "effective_capabilities_by_scope": {
+      "description": "Per-scope effective capability sets. Key: `scope_value`. Value: the list of capability IDs that are effective-ON for that scope. An empty map means no active scopes have toggle state yet (or the central plane that produced this bundle was older than S3-15b) — the PDP falls back to the static `capabilities` projection.\n\nA present key with an empty list means \"this scope has no effective capabilities\" and is distinct from \"scope absent from map\" (which triggers the static fallback).",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "enabled_addons": {
+      "description": "IDs of the add-ons that are effective-ON for this agent's project (resolved centrally via `addons::resolver::effective_all_for_project`). Lets the PDP / SDK gate enforcement features whose backend lives elsewhere — notably `addon.policy.hitl` (HITL escalation) and `addon.policy.pii-advanced` (the S5 PII pipeline, gated SDK-side by R40). Always-on add-ons (`addon.audit.core`, `addon.audit.retention`) are present when enabled but are never gated off.\n\n`#[serde(default)]` so older central versions (no field) deserialise into an empty vec and older PDPs ignore it. An empty vec means \"no add-on enrichment available\" — consumers MUST fail-OPEN on an empty list (treat as \"addon enabled\") to avoid silently disabling a feature before the bundle carries the data. Only a present, non-empty list whose membership excludes an addon gates that addon off.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "governance_posture": {
+      "description": "Per-agent governance posture sourced from `agents.governance_posture`. Governs how the Gate-1 declared-tools fence treats undeclared tools:\n\n* `None` (\"inherit\") → EXACT legacy fence behavior: empty `declared_tools` is unconstrained (no fence), a non-empty set blocks undeclared tools. This path is byte-for-byte the pre-posture logic. * `Some(Observe)` → learning mode: the fence evaluates but NEVER blocks; an undeclared tool surfaces a would-deny signal so the caller can emit a `would_block`/observed audit (even with a non-empty declared set). * `Some(Enforce)` → default-deny: undeclared tools are blocked, and an EMPTY declared set means deny-ALL-tools (NOT unconstrained).\n\n`#[serde(default)]` → `None` so older centrals (no field) and on-disk caches deserialise to inherit — additive, no wire-version bump, no existing agent loosened or tightened.",
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/GovernancePosture"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hitl_grants": {
+      "description": "Active post-approval grants known to central at bundle-assembly time. Reconciled additively into the engine's `HitlGrantCache` on every `LocalEngine::load` (expired entries skipped; existing SSE-delivered grants are never removed). `#[serde(default)]` for older centrals. EXCLUDED from `content_hash()` — grants live in the side cache, are reconciled before the unchanged short-circuit, and must not bump the generation counter (which would nuke the decision cache on every grant).",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/BundleHitlGrant"
+      }
+    },
+    "identity_model_primary_key": {
+      "description": "Dimension name whose request value is exposed to Cedar as `principal.customer_id` (R39 part B). `Some(dim)` only when the agent's identity model has its `cedar` thread on AND a non-null `primary_key`; the PDP then reads `context.get(dim)` and threads it as `customer_id` into `build_entities`. `None` ⇒ no per-customer Cedar attribute is emitted.\n\n`#[serde(default)]` so older central versions (no field) deserialise into `None` and older PDPs ignore it — additive, no wire-version bump.",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mcp_aliases": {
+      "description": "Alias → canonical `server_id` map for the tenant (from `mcp_server_aliases`). The agnostic resolver join: a framework's self-reported plugin id / `serverInfo.name` (the identifier embedded in an LLM-plane tool name like `agentum-fs____read_file____mcp`) maps to the exact `server_id` an operator registered+authorized — without parsing framework-specific strings beyond marker detection. `#[serde(default)]` for back-compat.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "mcp_fence_enabled": {
+      "description": "Per-tenant MCP authorization fence (from `tenant_settings.mcp_fence_enabled`). When `true`, an MCP tool call whose server cannot be resolved to a registered+granted `server_id` is DENIED (fail-closed = \"only authorized MCPs work\"). When `false` (default), MCP tool calls fall through to ordinary Cedar (legacy posture). `#[serde(default)]` so older centrals/PDPs deserialise to `false` — additive, no wire-version bump. Distinct from `mcp_server_access` being empty: the fence is gated by THIS flag, so an empty allowlist + fence ON = deny all MCP (vs. the legacy \"empty = unconstrained\").\n\nGAP-1: defaults to `true` (fence ON) when a bundle OMITS the field — the uncertain/stale-bundle case — so an ungranted `mcp.tool.call` fails CLOSED instead of falling through to permit-all Cedar. A bundle that explicitly ships `false` is honoured verbatim (deliberate endpoint/legacy fence-off posture). See [`default_mcp_fence_enabled`].",
+      "default": true,
+      "type": "boolean"
+    },
+    "mcp_granted_server_ids": {
+      "description": "MCP-REDESIGN Phase 2b: canonical granted `server_id`s for this agent, pre-resolved centrally (`SELECT s.server_id FROM mcp_server_access JOIN mcp_servers`). The fence consumes these directly — no name→server_id resolution, and correct even when the agent never declared the server as inventory. `#[serde(default)]` so older centrals deserialise to empty and the fence falls back to the name-resolution path (back-compat).",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mcp_granted_tools": {
+      "description": "MCP-REDESIGN Phase 2b: per-server allowed tools for this agent (`server_id` → granted tool names from `mcp_server_access.allowed_tools`). `[\"*\"]` means all tools on that server. The fence enforces tool-level straight from the grant — granting tools in the MCP module IS the tool-level policy. `#[serde(default)]` → empty for older centrals, where the fence degrades to server-level only (all tools on a granted server).",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "mcp_server_access": {
+      "description": "MCP server *names* this agent is granted access to, pre-resolved centrally from the `mcp_server_access` table (the same source the cloud MCP gateway gates on at `agentum-mcp/src/gateway.rs:291`). The PDP enforces this as a pre-Cedar fence: an MCP tool call whose `tool_to_server`-resolved server name is NOT in this set is denied (`deny_code = \"deny_mcp_server_not_granted\"`) before Cedar runs, so MCP access control holds on the PDP-direct plane too — not just at the cloud gateway.\n\n**Empty = unconstrained** (mirrors the `declared_tools` fence): an agent shipped without any allowlist data (older central, no grants resolved) is treated as \"no MCP fence\" so the field is purely additive and a central that omits it can't accidentally lock an agent out of every MCP server. A present, non-empty list means the fence is active and only the listed servers are reachable.\n\n`#[serde(default)]` for back-compat with older PDPs / on-disk caches.",
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mcp_servers": {
+      "description": "MCP server manifests, keyed by server name. `mcp_server_for` walks `tool_to_server` to find the relevant entry.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/McpServerManifest"
+      }
+    },
+    "policy": {
+      "description": "Cedar source text. Empty when no policy is configured for this agent.",
+      "type": "string"
+    },
+    "policy_hash": {
+      "description": "SHA-256 hex of `policy`.",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "Project scope (audit-only; not in Cedar context). Same semantics as `workspace_id` above.",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "prompt_capture_mode": {
+      "description": "Audit-floor capture level for REQUEST prompts (`tenant_settings. prompt_capture_mode`). Wire form is the lowercase [`agentum_core::tier_limits::PromptCaptureMode`] string (`\"redacted\"` | `\"raw\"`). Central tier-gates `raw`→`redacted` on non-enterprise tiers and clamps the floor so this is NEVER `\"none\"` for the request mode. R22 parses it via `PromptCaptureMode::from_wire` (unknown/empty falls back to the redacted floor). `#[serde(default)]` (→ `\"redacted\"`) so older centrals omitting the field still ship the always-on floor.",
+      "default": "redacted",
+      "type": "string"
+    },
+    "prompt_capture_sample_rate": {
+      "description": "Per-tenant prompt-capture sampling fraction (`tenant_settings. prompt_capture_sample_rate`), in `[0.0, 1.0]`. `1.0` = capture all (the default — owner decision 2026-06-19); high agent-user-volume tenants dial it down so R22 sheds prompt-capture cost. R22 draws one rng value in `[0,1)` per recognised request and SKIPS the prompt-CAPTURE attach when `draw >= sample_rate` (at `1.0` always captures; at `0.0` never). Only the prompt-CAPTURE is sampled — decisions/governance are UNAFFECTED. Central clamps the value to `[0.0, 1.0]`. `#[serde(default)]` (→ `1.0`) so older centrals omitting the field still capture all.",
+      "default": 1.0,
+      "type": "number",
+      "format": "double"
+    },
+    "scoping_dimension": {
+      "description": "Tenant-declared scoping dimension from `agent_schemas.scoping_dimension`. `None` = agent has no scoping_dimension; PDP uses the static `capabilities` map directly (Z1 fallback per HYG-05).",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool_to_server": {
+      "description": "Map from action UID (today: the MCP tool name resource) → MCP server name. Populated from the policy bundle. Empty here means `mcp_server_for` always returns `None` and `resource.mcp_server` is undefined to Cedar.",
+      "default": {},
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "updated_at": {
+      "description": "RFC 3339 timestamp of when the bundle was generated. Optional so the syncer can leave it blank.",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workspace_id": {
+      "description": "Workspace scope (audit-only; not in Cedar context). Populated by the API-side bundle handler from the `AgentResolver`. `Option` because a future tenant-scope-only bundle path may omit this; today's project-scoped path always sets it. `#[serde(default)]` keeps older bundle payloads (no field) deserialising — required for forward-compat with PDPs still warm from an older on-disk cache.",
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "definitions": {
+    "BundleHitlGrant": {
+      "description": "One grant entry on the bundle wire. `expires_at` is RFC3339.",
+      "type": "object",
+      "required": [
+        "args_hash",
+        "expires_at",
+        "tool"
+      ],
+      "properties": {
+        "args_hash": {
+          "description": "SHA-256 hex of the canonicalised call arguments the grant is scoped to.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "RFC3339 expiry; the engine skips expired entries on reconcile.",
+          "type": "string"
+        },
+        "granted_by": {
+          "description": "Operator/principal who issued the grant (informational; empty for older centrals).",
+          "default": "",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "Originating HITL request id, when the grant came from an approval flow.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "description": "Bare MCP/tool name the grant authorises.",
+          "type": "string"
+        }
+      }
+    },
+    "GovernancePosture": {
+      "description": "Per-agent governance posture (GOVERNED-CAPABILITY-LIFECYCLE, Phase A).\n\nControls how the declared-tools fence (Gate-1) treats undeclared tools:\n\n* **`Observe`** — evaluate the fence but NEVER block. An undeclared tool yields a \"would-deny\" signal so the caller can emit a `would_block` / observed audit (learning mode), even when `declared_tools` is non-empty. * **`Enforce`** — the declared set is the allowlist: undeclared tools are blocked, and an EMPTY declared set means deny-ALL-tools (default-deny, NOT unconstrained).\n\nThe field is stored NULLABLE on the agent row; `None` (\"inherit\") preserves the EXACT legacy fence behavior (empty declared = no fence / allow-through; non-empty = fence blocks undeclared). A `None` posture must never loosen or tighten an existing agent.",
+      "type": "string",
+      "enum": [
+        "observe",
+        "enforce"
+      ]
+    },
+    "McpCredentialManifest": {
+      "description": "External-secrets-manager credential reference for an MCP server in a bundle.  The value of the secret is NEVER in the bundle; only the reference (ARN, vault path, key vault name) that the Agentum deployment uses to resolve it at runtime.",
+      "type": "object",
+      "required": [
+        "reference",
+        "source"
+      ],
+      "properties": {
+        "cache_ttl_seconds": {
+          "description": "Optional override of the deployment default TTL (300 s).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reference": {
+          "description": "ARN / path / secret name as understood by the configured backend.",
+          "type": "string"
+        },
+        "source": {
+          "description": "One of `aws_sm`, `hashicorp`, `azure_kv`.  `static` is rejected in bundle mode because static secrets can't safely live in git.",
+          "type": "string"
+        }
+      }
+    },
+    "McpServerManifest": {
+      "description": "A single MCP server descriptor from `mcp/<name>.yaml`.\n\nIntentionally does NOT contain secret material — `api_key` and `oauth_client_secret` are never allowed in a bundle.  Secrets must live in an external secrets manager referenced via [`McpCredentialManifest`].",
+      "type": "object",
+      "required": [
+        "name",
+        "url"
+      ],
+      "properties": {
+        "auth_header_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auth_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "credential": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/McpCredentialManifest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "server_id": {
+          "description": "Canonical registered `server_id` (MCP-REDESIGN Phase 1). Carried additively so the bundle can identify the server by the same stable key across every plane. `Option` + `serde(default)` for back-compat with PDPs/bundles that predate Phase 1. Phase 2 switches the bundle's `tool_to_server` / `mcp_servers` map keys to this id; Phase 1 only carries it — lookup keys are unchanged here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$id": "https://schemas.lupid.dev/enforcement-bundle.v1.schema.json",
+  "x-lupid-schema-version": "1"
+}

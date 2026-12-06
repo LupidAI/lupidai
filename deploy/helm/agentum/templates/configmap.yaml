@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "agentum.fullname" . }}
+  labels:
+    {{- include "agentum.labels" . | nindent 4 }}
+data:
+  AGENTUM__API_PORT: {{ .Values.service.apiPort | quote }}
+  AGENTUM__GATEWAY_PORT: {{ .Values.service.mitmPort | quote }}
+  AGENTUM__MCP_GATEWAY_PORT: {{ .Values.service.mcpPort | quote }}
+  AGENTUM__GATEWAY_MODE: {{ .Values.config.gatewayMode | quote }}
+  AGENTUM_BIND_HOST: "0.0.0.0"
+  AGENTUM__POLICIES_DIR: {{ .Values.config.policiesDir | quote }}
+  AGENTUM__CERTS_DIR: {{ .Values.config.certsDir | quote }}
+  AGENTUM__CLICKHOUSE_DATABASE: {{ .Values.externalDatabases.clickhouseDatabase | quote }}
+  {{- /* Scylla is optional (agentum-core config.rs: `scylla_nodes` defaults to
+  an empty Vec via `#[serde(default)]`, and `validate()` accepts it empty — see
+  the onprem single-tenant chart, which omits externalDatabases.scyllaNodes
+  entirely). Rendering an explicitly-empty AGENTUM__SCYLLA_NODES string here
+  would feed the config crate's comma-split list parser a one-element list
+  containing "", which is NOT the same as an empty Vec — so only render these
+  keys at all when a non-empty value was actually configured. */}}
+  {{- if .Values.externalDatabases.scyllaNodes }}
+  AGENTUM__SCYLLA_KEYSPACE: {{ .Values.externalDatabases.scyllaKeyspace | quote }}
+  AGENTUM__SCYLLA_NODES: {{ .Values.externalDatabases.scyllaNodes | quote }}
+  {{- end }}
+  AGENTUM__HITL_TIMEOUT_SECONDS: {{ .Values.config.hitlTimeoutSeconds | quote }}
+  AGENTUM__ACCESS_REVIEW_DAYS: {{ .Values.config.accessReviewDays | quote }}
+  AGENTUM__LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  RUST_LOG: {{ .Values.config.rustLog | quote }}
+  {{- if .Values.config.corsOrigin }}
+  AGENTUM_CORS_ORIGIN: {{ .Values.config.corsOrigin | quote }}
+  {{- end }}
+  AGENTUM__SCOPED_ADMIN_KEYS_ENABLED: {{ .Values.config.scopedAdminKeysEnabled | quote }}

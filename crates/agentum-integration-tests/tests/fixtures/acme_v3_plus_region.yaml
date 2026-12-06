@@ -1,0 +1,96 @@
+# Example multi-dimension manifest v2 — adds a `region` dimension on top of
+# `acme_v3.yaml`. Used by the S1-15 E2E test to validate the
+# SSE-driven SDK reload path: after pushing this schema, the SDK
+# subscriber must observe the version bump within 5 s and reload its
+# active schema. ClickHouse should gain a `dim_region` column.
+
+# `version: 2` is the install-time bump from v1 (acme_v3.yaml). The
+# filename's "_plus_region" suffix names the additive change; the
+# integer here is what the install handler increments and the SDK
+# subscriber reads after the SSE event fires.
+version: 2
+scoping_dimension: account_id
+
+dimensions:
+  - name: account_id
+    source:
+      kind: request_header
+      header: x-vendor-account-id
+      when_missing: reject
+    scoping: true
+    required: true
+    cedar:
+      attribute: account
+      type: String
+    clickhouse:
+      column: dim_account_id
+      codec: LowCardinality(String)
+    pii: false
+
+  - name: bot_id
+    source:
+      kind: context
+      path: bot_id
+    required: true
+    cedar: { attribute: bot, type: String }
+    clickhouse: { column: dim_bot_id, codec: String }
+    pii: false
+
+  - name: environment
+    source:
+      kind: context
+      path: environment
+    required: true
+    cedar: { attribute: environment, type: String }
+    clickhouse: { column: dim_environment, codec: 'LowCardinality(String)' }
+    pii: false
+
+  - name: user_id_h
+    source:
+      kind: context
+      path: user_id
+    pii: hash
+    cedar: { attribute: user_id, type: String }
+    clickhouse: { column: dim_user_id_h, codec: String }
+
+  - name: user_class
+    source:
+      kind: enrichment
+      enrichment_ref: classify_user
+    required: false
+    cedar:
+      attribute: user_class
+      type: String
+      enum: [paying, trial, demo, anonymous]
+    clickhouse: { column: dim_user_class, codec: 'LowCardinality(String)' }
+    pii: false
+
+  - name: region
+    source:
+      kind: request_header
+      header: x-vendor-region
+      when_missing: reject
+    required: true
+    cedar: { attribute: region, type: String }
+    clickhouse: { column: dim_region, codec: 'LowCardinality(String)' }
+    pii: false
+
+enrichments:
+  classify_user:
+    kind: http
+    url: ${MOCK_CLASSIFIER_URL}
+    method: POST
+    timeout_ms: 1000
+    on_failure: fail_open
+    allow_http: ${ALLOW_HTTP}     # test-only — see acme_v3.yaml comment
+    include_dimensions: [account_id, bot_id]
+    cache:
+      key: [account_id, bot_id]
+      ttl_ms: 60000
+    auth:
+      secret_ref: env:LUPID_CLASSIFY_HMAC
+    response:
+      # `response.shape` must include the enrichment ref name as a key —
+      # see acme_v3.yaml for the design note.
+      shape:
+        classify_user: string

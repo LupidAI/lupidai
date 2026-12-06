@@ -1,0 +1,66 @@
+# End-to-end realistic manifest hitting most of the surface area.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: copilot
+  agent_id: 00000000-0000-0000-0000-000000000001
+  tenant_id: 00000000-0000-0000-0000-00000000fffd
+  labels:
+    team: platform
+spec:
+  runtime:
+    binding_mode: per_subagent
+    framework: langgraph
+    language: typescript
+    entry: src/agent.ts
+    sub_agents: [bot_agent, ticket_agent]
+    enforcement:
+      mode: warn
+    printer_version: 1
+  entity_types:
+    - name: Subagent
+    - name: Channel
+  acl_sources:
+    - name: salesforce_groups
+      mode: pull
+  capabilities:
+    - id: read_data
+      tools: [list_bots]
+      default_enabled: true
+      risk: low
+    - id: write_data
+      requires: [read_data]
+      tools: [archive_bot]
+      require_hitl: true
+      default_enabled: false
+      risk: high
+  policies:
+    - id: p_default
+      capability: read_data
+      cedar: "permit(principal, action, resource);"
+    - id: p_hitl
+      capability: write_data
+      advice: "require_hitl:approvals=2,timeout=600"
+  approval:
+    timeout: 5m
+    rules:
+      - id: rule_default
+        require: [security_lead]
+      - id: rule_capability_add
+        diff_change: capability_added
+        require: [security_lead, platform_lead]
+  enrichment:
+    webhooks:
+      - id: wh_main
+        url: https://customer.example.com/enrich
+  pii:
+    rules:
+      - tool: "*"
+        path: $.tool_call.args.email
+        mode: hash
+  deploy:
+    target: hybrid
+    surfaces: [console, cli]
+    apply:
+      quorum: majority
+      on_partial: rollback

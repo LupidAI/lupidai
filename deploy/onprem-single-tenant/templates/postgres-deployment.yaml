@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lupid.componentName" (list $ "postgres") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "postgres") | nindent 4 }}
+spec:
+  replicas: 1
+  # Recreate, not RollingUpdate: a single ReadWriteOnce PVC can't be mounted by
+  # two Pods at once, so a rolling update would deadlock (new Pod Pending
+  # forever waiting on the volume the old Pod still holds).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lupid.selectorLabels" (list $ "postgres") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "postgres") | nindent 8 }}
+      {{- with .Values.statefulPodAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          env:
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.db | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.postgres.user | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "postgres") }}
+                  key: POSTGRES_PASSWORD
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.postgres.user | quote }}, "-d", {{ .Values.postgres.db | quote }}]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.postgres.user | quote }}, "-d", {{ .Values.postgres.db | quote }}]
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: data
+          {{- if .Values.postgres.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "lupid.componentName" (list $ "postgres") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: initdb
+          configMap:
+            name: {{ include "lupid.componentName" (list $ "postgres-init") }}
+        # Postgres needs real shared memory for parallel-query workers; the
+        # default k8s Pod /dev/shm is a tiny tmpfs that errors under load
+        # (docker-compose.yml uses `shm_size: 1g` for the same reason). Kept
+        # small here (not 1Gi) because tmpfs usage counts against the
+        # container's 1Gi memory limit on most kubelets — this single-tenant
+        # on-prem workload does not run parallel-query-heavy workloads, so a
+        # small pad is enough to avoid "could not resize shared memory".
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

@@ -1,0 +1,58 @@
+[workspace]
+
+[package]
+name = "agentum-ebpf-uprobe"
+version = "2.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# ─── Build requirements ───────────────────────────────────────────────────────
+# P.2a.1 — BPF program skeleton for the OpenSSL uprobe chain.
+#
+# This is the second of the two BPF crates in the Agentum workspace. It
+# sits alongside `crates/agentum-ebpf` (TC + cgroup/connect4 hooks) but
+# targets a completely different BPF program type: uprobe / uretprobe.
+# The two are split because the mount point + attach mechanism are
+# different enough that one program serves one role cleanly.
+#
+# This crate is NOT in the workspace root `Cargo.toml`. It cross-compiles
+# to `bpfel-unknown-none` the same way `agentum-ebpf` does, and the
+# compiled ELF is loaded by the userspace attacher P.2a.2 will add.
+#
+#   1. Install the BPF linker (already installed on the dev host):
+#        cargo install bpf-linker
+#
+#   2. Add the BPF target (may require nightly + `-Z build-std=core`):
+#        rustup target add bpfel-unknown-none
+#
+#   3. Build:
+#        cargo build --target bpfel-unknown-none -Z build-std=core \
+#                    --release --package agentum-ebpf-uprobe
+#
+#   4. The compiled BPF ELF will be loaded by the P.2a.2 userspace
+#      attacher. P.2a.1 ships the program stubs only; attach + ringbuf
+#      wiring come in P.2a.2.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[dependencies]
+aya-ebpf = "0.1"
+aya-log-ebpf = "0.1"
+agentum-ebpf-uprobe-common = { path = "../agentum-ebpf-uprobe-common", default-features = false }
+
+[[bin]]
+name = "agentum-ebpf-uprobe"
+path = "src/main.rs"
+
+# `bpfel-unknown-none` is a no-std target. Recent nightly rustc rejects
+# the default `panic = "unwind"` strategy with
+# `error: unwinding panics are not supported without std`. BPF programs
+# must abort on panic (the verifier rejects unwinding anyway).
+[profile.release]
+panic = "abort"
+opt-level = 3
+codegen-units = 1
+lto = true
+
+[profile.dev]
+panic = "abort"
+opt-level = 3

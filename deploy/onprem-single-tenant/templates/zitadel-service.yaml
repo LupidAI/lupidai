@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "zitadel") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "lupid.selectorLabels" (list $ "zitadel") | nindent 4 }}

@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CapabilityRequiresCycle",
+    "severity": "Error",
+    "path": "/spec/capabilities (cycle at looper)"
+  }
+]

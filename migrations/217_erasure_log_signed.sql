@@ -1,0 +1,67 @@
+-- W4 B1-3 — Signed, chained erasure ledger (shape-A trust-root fix).
+--
+-- The tamper-evident audit chain (`audit_integrity`, migration 053) is NOT
+-- erasure-aware: `integrity::canonical_event_bytes` hashes the PII columns
+-- (user_email/user_id/actor/resource_id) into each per-tenant Ed25519 merkle
+-- chain, and the erasure sweeper (`agentum-audit/src/erasure.rs`) rewrites
+-- those columns to `[ERASED]`. Recomputing a redacted event's leaf therefore
+-- diverges from the committed root → `verify()` reports every batch that
+-- contained an erased event as tampered. Shape-A fixes this by SUBSTITUTING
+-- the event's ORIGINAL leaf hash back in during verify — but only if the
+-- substitution is authorized by a TRUSTWORTHY record of the approved delta.
+--
+-- Migration 057 created `erasure_log` as a plain, MUTABLE Postgres table:
+-- no signature, no backlink. A compromised DBA could forge a row (chosen
+-- event_ids + chosen "original" hashes) to launder a REAL tamper as an
+-- approved erasure, and a substitution-aware verifier would then PASS. To
+-- close that trust-root flaw the ledger row itself must be pulled into the
+-- tamper-evident perimeter: Ed25519-signed (same key as the audit chain) and
+-- prev-hash-chained to the tenant's prior erasure_log row. The verifier
+-- honours a substitution ONLY from a row whose OWN signature + chain verify.
+--
+-- Additive columns (forward-only; `ADD COLUMN IF NOT EXISTS`, no ALTER TYPE,
+-- so the migration is Postgres + AnyPool/SQLite portable — SQLite supports
+-- `ADD COLUMN IF NOT EXISTS` since 3.35; Postgres since 9.6):
+--
+--   * `event_hashes`  TEXT — JSON object `{ "<event_id>": "<original_leaf_hex>" }`
+--     snapshotting each covered event's ORIGINAL leaf hash
+--     (`integrity::event_hash_hex`) captured at erasure-REQUEST time, BEFORE
+--     the sweep redacts. Retained PLAIN (not HMAC/encrypted) so `verify()`
+--     stays offline-verifiable with only the public key — an HMAC leaf could
+--     not reconstruct the historical SHA-256 root, and encryption would force
+--     verify to hold the per-tenant private key (breaks I1 + offline-verify).
+--     Art-17 posture: this SHA-256-of-the-full-canonical-row digest is part
+--     of the same pseudonymous tombstone class as the event_id/ts/session_id
+--     skeleton already retained post-erasure; it lives inside the Ed25519-
+--     signed, Admin-access-controlled ledger. The full non-derivable-retained
+--     hardening is delivered by shape-C per-subject crypto-shredding
+--     (deferred — see WAVE_4_DESIGN_2026-07-11 Batch 5).
+--
+--   * `signature`    TEXT — Ed25519 hex over the ledger row's canonical bytes
+--     (see `integrity::canonical_erasure_row_bytes`). NULLable: pre-migration
+--     rows have no signature and remain honoured for backward-compat by the
+--     verifier ONLY in that their substitutions are simply not applied (a
+--     redacted batch with no signed ledger row reports as the documented
+--     "deliberate break" — never laundered).
+--
+--   * `signing_key_id` TEXT — the `audit_integrity_keys.key_id` whose public
+--     key verifies `signature`. NULLable for pre-migration rows.
+--
+--   * `signed_at`     TEXT — RFC3339 timestamp the row was signed. Stored as
+--     TEXT (not TIMESTAMPTZ) to keep the AnyPool bind trivial; it is not part
+--     of the signed canonical bytes, purely informational.
+--
+--   * `prev_hash`     TEXT — backlink to the tenant's prior erasure_log row's
+--     signature (chain the ledger itself). NULL on the tenant's first row.
+--
+-- Two-person note: erasure has no SoD approval gate today; a signed-by-the-
+-- requester ledger row is the Stage-1 bar. Routing the request through the
+-- two-person gate is TODO(W4). See `data_subject_erasure.rs`.
+--
+-- Forward-only, additive; no down migration.
+
+ALTER TABLE erasure_log ADD COLUMN IF NOT EXISTS event_hashes   TEXT;
+ALTER TABLE erasure_log ADD COLUMN IF NOT EXISTS signature      TEXT;
+ALTER TABLE erasure_log ADD COLUMN IF NOT EXISTS signing_key_id TEXT;
+ALTER TABLE erasure_log ADD COLUMN IF NOT EXISTS signed_at      TEXT;
+ALTER TABLE erasure_log ADD COLUMN IF NOT EXISTS prev_hash      TEXT;

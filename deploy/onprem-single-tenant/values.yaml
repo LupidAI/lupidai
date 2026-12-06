@@ -1,0 +1,538 @@
+# Default values for the lupid-onprem chart — Single-tenant on-prem
+# central console (agentum + frontend + postgres + clickhouse + redis +
+# zitadel, k8s-native setup Job, no ScyllaDB).
+#
+# Secrets below are intentionally blank. Generate real values with
+# `scripts/gen-secrets.sh` (writes a gitignored values override — NEVER commit
+# filled-in secrets) and install with:
+#   helm install lupid deploy/onprem-single-tenant \
+#     -f deploy/onprem-single-tenant/secrets.generated.yaml
+#
+# Sizing below is the brief's "after cuts" table (requests/limits, single
+# replica each). CPU limits are deliberately omitted everywhere (not just on
+# agentum, where the brief states it explicitly) — a single-node box has one
+# shared CPU pool and a hard CPU limit on a small pilot box mostly produces
+# avoidable throttling; CPU *requests* are kept modest so the scheduler still
+# bin-packs sanely. Tighten with `--set <component>.resources.limits.cpu=...`
+# if the real on-prem node needs harder isolation.
+
+nameOverride: ""
+# Registry credentials for the Lupid-built images (agentum, frontend), e.g. a
+# private ACR. List of {name: <docker-registry Secret in the release namespace>}.
+# Empty = no pull secret (public registry / node-IAM-authenticated ECR).
+imagePullSecrets: []
+# When true, the chart does NOT create its 5 Secrets (agentum, postgres,
+# clickhouse, zitadel, frontend) and does not require the secret values above /
+# below. The Secrets must already exist in the release namespace with the same
+# names and keys the chart would have created (e.g. rendered once from Vault).
+# Used when the deploy pipeline can only pass non-secret values (Service Catalogue).
+existingSecrets: false
+# Set by the Infra Platform Service Catalogue deploy (--set image.name/image.tag,
+# --set podAnnotations.releaseID). image.* overrides agentum.image when both set;
+# podAnnotations change on every catalogue deploy, so pods are rolled (and
+# pullPolicy: Always images re-pulled) on each deploy.
+image: {}
+podAnnotations: {}
+# Extra pod annotations for the disk-backed components (agentum, postgres,
+# clickhouse, zitadel) and redis, e.g. {"karpenter.sh/do-not-disrupt": "true"}
+# so node consolidation does not evict them (each move detaches/reattaches the
+# RWO volume and restarts the database; a redis move leaves agentum without its
+# redis connection until agentum restarts).
+statefulPodAnnotations: {}
+# Optional dedicated load balancer for the console (frontend) only.
+consoleLoadBalancer:
+  enabled: false
+  # REQUIRED when enabled: CIDRs allowed at the AWS security-group level.
+  sourceRanges: []
+  # ACM certificate ARN for HTTPS (TLS terminates at the ELB).
+  certificateArn: ""
+  annotations: {}
+# Optional dedicated load balancer for endpoint engines (e.g. the agentum-engine
+# on the SRE agent VM). It exposes ONLY the agentum API routes an engine calls,
+# through the engine-edge nginx allow-list; every other path answers 403.
+engineLoadBalancer:
+  enabled: false
+  # REQUIRED when enabled: CIDRs allowed at the AWS security-group level
+  # (the engine hosts' egress IPs, one /32 each).
+  sourceRanges: []
+  # REQUIRED when enabled: ACM certificate ARN for HTTPS (TLS terminates at the ELB).
+  certificateArn: ""
+  # ELB TLS negotiation policy; empty = ELBSecurityPolicy-TLS-1-2-2017-01.
+  sslPolicy: ""
+  annotations: {}
+  edge:
+    replicas: 2
+    # REQUIRED when enabled: a digest-pinned nginx-unprivileged image.
+    image: ""
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+fullnameOverride: ""
+
+# Applies to every PVC in this chart when its own `persistence.storageClass`
+# is "". Leave both empty to use the cluster default StorageClass (k3s ships
+# "local-path" as default — correct for the single-node target).
+global:
+  storageClass: ""
+
+# ── agentum (central API :7071 / gateway :7070 / MCP :7072) ──────────────────
+agentum:
+  image:
+    repository: lupid/agentum
+    tag: onprem
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "1Gi"
+    limits:
+      memory: "4Gi"
+      # no cpu limit — Global Constraint / sizing artifact "after cuts"
+  service:
+    apiPort: 7071
+    mcpPort: 7072
+    mitmPort: 7070
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  config:
+    gatewayMode: "enforce"
+    hitlTimeoutSeconds: 300
+    accessReviewDays: 90
+    logLevel: "info"
+    rustLog: "agentum=info,agentum_gateway=info,agentum_authz=info,tower_http=info"
+    certsDir: "/app/certs"
+    policiesDir: "/app/policies/cedar"
+    # Left blank: defaults to the frontend's own computed public URL (see
+    # `lupid.frontendPublicBase` in _helpers.tpl — derived from
+    # exposure.ingress.frontendHost, or zitadel.oidcRedirectBaseUrl when set).
+    # Override only if the frontend is reachable under more than one origin.
+    corsOrigin: ""
+  # Global Constraint 8 (single-tenant on-prem binding). "1"/"0" (not
+  # true/false) — matches docker-compose.yml's proven-working literal value;
+  # config-rs's env source coerces bool fields from "1", not reliably from
+  # the YAML-boolean "true" string.
+  allowSystemTenantOperators: "1"
+  licenseMode: "pilot_unlimited"
+  # AGENTUM_BOOTSTRAP_ADMIN_EMAIL — the operator email auto-granted
+  # TenantSuperAdmin on the seeded system tenant at boot (once; a no-op after
+  # any TenantOwner/TenantSuperAdmin grant exists). Blank ⇒ defaults to
+  # zitadel.adminEmail, the console login. If you override it, it MUST be the
+  # email you sign in to the console with — a different value (e.g. an API-key
+  # service email) leaves the console admin unable to approve revisions.
+  bootstrapAdminEmail: ""
+  # Governance settings applied to the bootstrap tenant (the seeded system
+  # tenant, or AGENTUM_BOOTSTRAP_ADMIN_TENANT_ID) at every agentum boot.
+  governance:
+    # Single-operator self-approval of LOW-RISK shell allow-list additions
+    # (Task D, owner decision 2026-10-07). When true, an Owner /
+    # TenantSuperAdmin may approve their OWN Cedar revision ONLY IF the server
+    # recomputes the diff as solely ADDED plain `permit`s whose actions are all
+    # effective-Low shell sub-actions (tool:<shell>:<bin>[:<verb>], never hard
+    # floor) — plus non-hard-floor shell catalog override revisions. Every
+    # other change still needs a second approver. Self-approved revisions are
+    # audited (`revision_self_approved`) and badged. A single-tenant on-prem deployment has a
+    # single operator, so this chart defaults it ON. "1"/"0" (string; same
+    # env-coercion convention as allowSystemTenantOperators). SEED-ONLY: the
+    # value is written only while the tenant setting is still unset, so an
+    # explicit OFF made later is never re-enabled by a restart; "" disables
+    # the seed entirely.
+    allowSelfApproveLowRiskShell: "1"
+  # Operator OIDC verification (Task K). The API verifies the Zitadel token
+  # the frontend forwards as X-Agentum-Oidc-Token (frontend.
+  # forwardOidcTokenToApi): signature against Zitadel's JWKS, `iss` equal to
+  # the Zitadel issuer (lupid.zitadelIssuer: scheme://zitadel.externalDomain
+  # [:externalPort]), `aud` containing the dashboard app's client id (read
+  # from the zitadel-credentials Secret; the project id is NOT accepted),
+  # `azp` equal to that client id (required when `aud` has several entries), exp/nbf, `email_verified`
+  # true, the email matching the signed operator header, and any platform
+  # role backed by the project-roles claim. An invalid token is rejected
+  # (401), never ignored.
+  oidc:
+    # Explicit opt-in to trust the Zitadel issuer over plain HTTP. Needed
+    # because this chart's Zitadel runs with externalSecure=false; it has no
+    # effect when zitadel.externalSecure=true (HTTPS required then, and the
+    # issuer must be reachable from the agentum pod at its public URL).
+    allowInsecureZitadelIssuer: true
+    # Additional HTTPS issuers to trust (e.g. a CI provider for the revision
+    # push-token exchange). The Zitadel issuer is always listed. NOTE: this
+    # chart sets AGENTUM_OIDC_ALLOWED_ISSUERS explicitly, which REPLACES the
+    # binary's GitHub Actions default — to keep GitHub Actions push tokens
+    # working, add "https://token.actions.githubusercontent.com" here.
+    extraAllowedIssuers: []
+  # Extra raw env entries (k8s EnvVar shape) merged onto the container, for
+  # anything not already modeled above.
+  extraEnv: []
+  probes:
+    startup:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 30
+    liveness:
+      initialDelaySeconds: 30
+      periodSeconds: 15
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+
+# Hex secrets (openssl rand -hex 32, except operatorSecretHex which MUST be
+# exactly 64 hex chars / 32 bytes — proxy.ts rejects anything else). Fill via
+# `scripts/gen-secrets.sh`, never by hand-editing this file.
+secrets:
+  encryptionKeyHex: ""
+  capabilitySecretHex: ""
+  operatorSecretHex: ""
+  serviceSecretHex: ""
+
+# ── frontend (Next.js dashboard :3000) ───────────────────────────────────────
+frontend:
+  image:
+    repository: lupid/frontend
+    tag: onprem
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      memory: "1Gi"
+  port: 3000
+  # NextAuth v5 cookie-encryption secret (32+ chars). Generated by gen-secrets.sh.
+  nextauthSecret: ""
+  # AGENTUM_USERS_OVERRIDDEN=1 signals the bootstrapped dashboard-users.json has
+  # been reviewed. Not actually read anywhere in the current frontend source
+  # (grepped: no match) — kept only for parity with docker-compose.yml's value
+  # in case a future revert reintroduces the check.
+  usersOverridden: "1"
+  # Forward the Zitadel token of "Continue with Zitadel" sessions to the API
+  # as X-Agentum-Oidc-Token (the ID token; the access token for sessions
+  # created before the ID token was kept). On by default: the API verifies it
+  # against the in-cluster Zitadel (see agentum.oidc) and rejects the request
+  # (401 → back to /login) if it does not verify — it is never silently
+  # ignored. Set false to authorise OIDC sessions like the email/password
+  # form (signed operator header plus the DB role-grant clamp only), e.g. if
+  # the agentum pod cannot reach Zitadel.
+  forwardOidcTokenToApi: true
+
+# ── postgres 16 (control-plane store + zitadel's own DB) ─────────────────────
+postgres:
+  image:
+    repository: postgres
+    # Pinned by digest (air-gap / reproducibility): PostgreSQL 16.15 on
+    # Alpine 3.24, the image the k3d proof ran. See README "Images".
+    tag: "16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      memory: "1Gi"
+  persistence:
+    enabled: true
+    size: 4Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  db: agentum
+  user: agentum
+  # Generated by gen-secrets.sh.
+  password: ""
+  zitadelDb: zitadel
+
+# ── clickhouse 24 (audit store — ClickHouseAuditStore, self-provisioning
+# schema via ensure_schema() at agentum boot; no init SQL needed here) ───────
+clickhouse:
+  image:
+    repository: clickhouse/clickhouse-server
+    # Pinned by digest: ClickHouse 26.8.26.12 (26.8 LTS line) on Alpine 3.24.
+    # Bumped 2026-10 (security): 24.10/Alpine 3.20 was EOL with 2 CRITICAL /
+    # 19 HIGH fixable CVEs (trivy); 25.3/25.8 LTS also went EOL in 2026 before
+    # this landed, so 26.8 LTS (current, released 2026-08-28) is the newest
+    # supported line — trivy now reports 0 HIGH/CRITICAL. Verified compatible
+    # with this chart's config.d overrides (network.xml listen_host, the
+    # system-log-ttl.xml <engine>/<partition_by remove="1"/> override, and
+    # memory.xml) and with ClickHouseAuditStore::ensure_schema()'s DDL
+    # (crates/agentum-audit/src/store.rs) by running both against a disposable
+    # local container — config.d merges cleanly and every CREATE/ALTER TABLE
+    # statement (incl. audit_hourly_mv's AggregatingMergeTree) succeeds as-is.
+    tag: "26.8-alpine@sha256:f59b799bad379fd1b3b327d59d1db242330300f4cc6e670b63dd4177423f7df7"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "1Gi"
+    limits:
+      memory: "2Gi"
+  persistence:
+    enabled: true
+    size: 8Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  db: agentum
+  user: agentum
+  # Generated by gen-secrets.sh.
+  password: ""
+  # config.d tuning (brief): ~1.6 GiB soft ceiling under the 2Gi hard limit,
+  # short TTL on ClickHouse's OWN system.* logging tables (not the agentum
+  # audit_events table, which keeps its 365-day TTL — see
+  # crates/agentum-audit/clickhouse_schema.sql), text_log disabled entirely.
+  maxServerMemoryUsageToRamRatio: "0.8"
+  maxServerMemoryUsageBytes: "1717986918" # 1.6 * 1024^3
+  systemLogTtlDays: 3
+
+# ── redis 7 (L2 cache + JWT revocation) ──────────────────────────────────────
+redis:
+  image:
+    # Pinned BSD-3-Clause series — mirrors docker-compose.yml's licensing note
+    # (7.4+ is source-available RSALv2/SSPLv1, not OSI open source).
+    repository: redis
+    tag: "7.2.16-alpine@sha256:29e8589c3f9ba699b5f7aa4b3c7733c58852a3626439e619aa0ee78de08c6ca0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      memory: "384Mi"
+  # Leaves headroom under the 384Mi container limit for redis's own overhead
+  # (connection buffers, AOF rewrite, Lua, replication backlog if ever added).
+  maxmemory: "256mb"
+
+# ── zitadel v4.19 (OIDC IdP for dashboard operators) ─────────────────────────
+zitadel:
+  image:
+    repository: ghcr.io/zitadel/zitadel
+    # Pinned by digest: Zitadel v4.19.4 (latest supported release line as of
+    # 2026-10; v2.x and v3.x are both upstream-EOL — `gh release list -R
+    # zitadel/zitadel` confirms v4.19.4 as Latest, 2026-10-01). V3b (2026-10)
+    # upgrade from v2.71.19.
+    #
+    # Trivy (--severity HIGH,CRITICAL --ignore-unfixed --scanners vuln):
+    # 22 total (21 HIGH / 1 CRITICAL) — down from 58 (54/4) on v2.71.19 — but
+    # MOST of these are confirmed FALSE POSITIVES, not real findings:
+    #   - 11 of them (1 CRITICAL incl. the CVE-2025-27507 regression below,
+    #     10 HIGH, all `github.com/zitadel/zitadel` as the flagged package)
+    #     are a Trivy/Go-buildinfo artifact: `go version -m` on the extracted
+    #     binary shows `mod github.com/zitadel/zitadel
+    #     v1.80.0-v2.20.0.20261001084427-101343ad87ae` — a malformed
+    #     pseudo-version Zitadel's own v4 release pipeline stamps into the
+    #     binary's embedded module info (NOT the real release version; `zitadel
+    #     --version` correctly reports `v4.19.4`). Trivy's Go-binary scanner
+    #     keys historical GHSA advisories (filed against the module path
+    #     `github.com/zitadel/zitadel` itself, since people also import parts
+    #     of it as a Go library) off that malformed string and can't prove
+    #     v4.19.4 is newer than their (all pre-4.15.3) fixed-in versions — so
+    #     it resurfaces CVEs the real v4.19.4 release already fixed, INCLUDING
+    #     CVE-2025-27507 (the admin-API LDAP IDOR this chart's v2.71.19 pin
+    #     already carried the fix for — v4.19.4 obviously still has it; this
+    #     is Trivy being unable to disprove it, not a regression). Confirmed
+    #     by extracting the binary from the image and running `go version -m`
+    #     directly, and by cross-checking against the v2.71.19 image, where
+    #     Trivy DOES see a clean `v2.71.19` mod version and correctly excludes
+    #     CVE-2025-27507 there. This is a Zitadel-build/Trivy-Go-scanning
+    #     limitation outside this chart's or Trivy's control, not something
+    #     a different v4.x patch version fixes.
+    #   - The remaining 11 HIGH (stdlib `go1.25.11`, `golang.org/x/net`) ARE
+    #     real, but only fixable by Zitadel re-releasing against a newer Go
+    #     toolchain (go1.25.13+/1.26.x) — same "upstream must rebuild, not a
+    #     tag bump this chart can make" situation as postgres/redis's
+    #     residual findings documented below.
+    # Net: this upgrade is as close to 0 CRITICAL / 0 fixable HIGH as is
+    # achievable without Zitadel re-publishing v4.19.4's build.
+    #
+    # BREAKING CHANGES handled in this pass (verified against a disposable
+    # postgres 16 + zitadel v4.19.4 docker container, start-from-init, no
+    # cluster involved):
+    #   - The first-run machine-user PAT is NO LONGER printed to stdout (v2.x
+    #     printed it as a bare log line; confirmed empirically v4.19.4 prints
+    #     nothing, at any log level). It's now written to the file named by
+    #     ZITADEL_FIRSTINSTANCE_PATPATH on Zitadel's own container filesystem
+    #     instead (upstream cmd/setup/steps.yaml). See zitadel-deployment.yaml
+    #     and zitadel-setup-job.yaml for how this chart reads it via a
+    #     read-only shared-PVC mount, and files/zitadel-setup.py's module
+    #     docstring for the full PAT-source fallback chain.
+    #   - start-from-init / --masterkey / --tlsMode / the ZITADEL_DATABASE_*,
+    #     ZITADEL_EXTERNAL*, ZITADEL_FIRSTINSTANCE_*,
+    #     ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_* env vars this
+    #     chart already set are UNCHANGED in v4.19.4 — verified by booting with
+    #     the exact same env set this chart renders.
+    #   - Management API v1 (/management/v1/...) and the Session API
+    #     (/v2beta/sessions) — what files/zitadel-setup.py and the frontend's
+    #     lib/zitadel.ts both use — are DEPRECATED (Zitadel's v4.0.0 release
+    #     notes list several Organization-Objects-V1 gRPC methods, incl.
+    #     SetUserMetadata/GetUserMetadata, as deprecated in favor of the new
+    #     resource-based v2 API) but NOT removed, and still fully functional:
+    #     verified by running the real files/zitadel-setup.py end-to-end
+    #     (project/roles/OIDC app/admin grant/login policy, both fresh-install
+    #     and idempotent re-run) and the real password-login Session API flow
+    #     against a live v4.19.4 instance. No frontend code changes were
+    #     needed or made.
+    #   - OIDC signing keys: v4 makes "web keys" mandatory, replacing the
+    #     legacy signing path (see zitadel.com/docs/support/advisory/a10017).
+    #     Setup auto-generates web keys if missing; no chart/env change
+    #     needed. The practical effect for a DIRECT v2.71→v4.19 jump is that
+    #     every already-issued session/OIDC token becomes unverifiable the
+    #     moment v4 starts (forced re-login for every signed-in operator) —
+    #     acceptable for this pilot's single-operator scale, but call it out
+    #     to whoever runs the upgrade.
+    #   - Login V2 (the new Next.js-based hosted login UI) is opt-in, NOT
+    #     forced on existing instances by upgrading — this chart never
+    #     enables it and does not need a second "login" workload. Zitadel's
+    #     own embedded Login V1 UI (what `zitadel.externalDomain`/
+    #     `zitadel.oidcRedirectBaseUrl` already point at) keeps working
+    #     unchanged.
+    #   - fsGroup: 1000 is now REQUIRED on the zitadel Pod (added below) —
+    #     without it, ZITADEL_FIRSTINSTANCE_PATPATH fails with "permission
+    #     denied" writing to the PVC (reproduced empirically: a fresh
+    #     Docker-volume/PVC mounts root:root 0755; the v4 image's non-root
+    #     `zitadel` user, uid/gid 1000 — read from the image's /etc/passwd,
+    #     since it's distroless-like and has no shell to run `id` in — can't
+    #     write there without it). v2.x never wrote anything to this volume
+    #     itself, so this requirement is new in v4, not a latent bug this
+    #     chart already had.
+    #
+    # IN-PLACE UPGRADE PATH (what r4's existing v2.71-provisioned DB will go
+    # through) — tested end-to-end against a disposable postgres 16 + the
+    # SAME database carried across image swaps, no cluster involved:
+    #   v2.71.19 (provisioned: org/project/roles/OIDC app/admin user+grant via
+    #   the OLD setup flow, PAT minted the OLD stdout-scrape way) --[image
+    #   swap, same DB, start-from-init]--> v3.4.15 (last v3.x release;
+    #   migrated cleanly) --[image swap, same DB]--> v4.19.4 (migrated
+    #   cleanly). RESULT: the v2.71-minted PAT still authenticates against
+    #   v4.19.4 without rotation, the project/roles/OIDC app survive intact,
+    #   and the admin's password-login Session API flow keeps working — so
+    #   r4's upgrade needs NO manual re-bootstrap, only a restart through
+    #   both hops.
+    #   A DIRECT v2.71.19 -> v4.19.4 jump (skipping v3.x) was also tested and
+    #   FAILS: migration `64_change_push_position` errors
+    #   `type eventstore.command2[] does not exist (SQLSTATE 42704)` — v4's
+    #   migrations assume schema shapes only an intermediate v3.x hop
+    #   creates. This matches Zitadel's own advisory guidance (soak through
+    #   an intermediate release before jumping major versions) and their
+    #   separate "upgrade v2->v3" / "upgrade v3->v4" guides (no single
+    #   "upgrade v2->v4" guide exists). r4's upgrade (or anyone else's) MUST
+    #   go through a v3.x release — v3.4.15 (last v3.x) is what this was
+    #   verified against — never straight from v2.x to v4.x.
+    #   BACK UP THE POSTGRES ZITADEL DATABASE (`pg_dump`) BEFORE STARTING —
+    #   see README "Zitadel upgrade" for the exact command.
+    tag: "v4.19.4@sha256:90a3045b80a2b5b395e1e770302076906af3a5911225af7c464b4f3bd00d0a1b"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      memory: "512Mi"
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  # 32 hex chars (openssl rand -hex 16). Generated by gen-secrets.sh.
+  masterkey: ""
+  # First-run bootstrap admin (Zitadel org human user — distinct from
+  # AGENTUM_BOOTSTRAP_ADMIN_EMAIL, which grants the Agentum-side role once
+  # this identity's metadata carries agentum_tenant_id). Generated password
+  # by gen-secrets.sh; email/org fixed to match the setup Job's expectations.
+  adminEmail: "admin@agentum.local"
+  adminPassword: ""
+  # External-facing scheme://host[:port] operators/browsers use. Must match
+  # whatever `exposure.*Host` (or NodePort) the operator actually reaches —
+  # Zitadel validates the Host header and stamps it into JWT `iss` claims.
+  # Defaults assume `kubectl port-forward svc/<release>-zitadel 8080:8080`.
+  externalDomain: "localhost"
+  externalPort: 8080
+  externalSecure: false
+  # Base URL (scheme://host[:port], no trailing slash) the OIDC app's
+  # redirect/post-logout-redirect URIs are built from. Left blank: derived as
+  # `http://<exposure.ingress.frontendHost>` when exposure.mode=ingress.
+  # REQUIRED to be set explicitly (e.g. `http://<node-ip>:<nodePort>`) when
+  # exposure.mode=nodeport, since the node's reachable IP isn't known at
+  # template time — `helm template`/`helm install` fails loudly otherwise.
+  oidcRedirectBaseUrl: ""
+  setup:
+    # true (upstream default): run as a Helm post-install/post-upgrade hook.
+    # false: run as a regular release resource (per-revision name). Required
+    # when deploying with `helm --wait` (e.g. the Service Catalogue): with the
+    # hook, Helm waits for the frontend before running the Job, while the
+    # frontend's init container waits for the Job -> deadlock until timeout.
+    asHelmHook: true
+    # Also used (V3b, 2026-10) by the frontend Deployment's
+    # wait-for-zitadel-setup initContainer (files/wait-for-job.py) — the
+    # k8s-native replacement for the dropped registry.k8s.io/kubectl image
+    # (see "kubectl removal" note below). One image, two call sites, zero new
+    # entries in this chart's air-gapped image list.
+    image:
+      repository: python
+      # Pinned by digest: Python 3.13.16 (slim, Debian 13.7 "trixie") —
+      # re-pinned 2026-10 (V3b) to the freshest available build of the same
+      # 3.13.16-slim line (Debian base layer patches; Python itself unchanged).
+      # zitadel-setup.py / wait-for-job.py use stdlib only (urllib, json, ssl,
+      # base64, re, os, sys, time) — no compat risk either way.
+      #
+      # distroless/python3-debian12 WAS evaluated as the "strip pip" option
+      # task V3b asked for, and REJECTED after measuring it: its `latest` tag
+      # is tagged `deprecated-public-image-...` and was last rebuilt
+      # 2026-04-10 (6+ months stale) — `trivy image --severity HIGH,CRITICAL
+      # --ignore-unfixed` reports 43 HIGH / 0 CRITICAL against it, worse than
+      # python:3.13-slim's 4. python:3.13-alpine was also checked (same
+      # reasoning: smaller base, maybe fewer CVEs) — it ships pip too (alpine
+      # doesn't drop it) and lands at the exact same 4 HIGH as slim, since all
+      # three vendor the same bundled pip. There is currently no
+      # officially-published Python base image without pip baked in, so 4
+      # HIGH is the practical floor:
+      #   - GHSA-6v7p-g79w-8964 (msgpack), CVE-2025-47273 (setuptools),
+      #     CVE-2026-97687/97689 (urllib3) — all inside pip's OWN vendored
+      #     deps. zitadel-setup.py / wait-for-job.py never import or exercise
+      #     pip, setuptools, urllib3, or msgpack (stdlib `urllib.request`
+      #     only) — dead code in this image's actual usage, not reachable by
+      #     anything this chart runs. Not fixable without a custom rebuild of
+      #     the upstream python image (out of scope for a pure Helm chart).
+      tag: "3.13.16-slim@sha256:70729b46c69b4f1e97c4822c1af3df53a1476cf5ddc6c087c0c10bc3a5678c2f"
+      pullPolicy: IfNotPresent
+    # The Job is pinned to Zitadel's node (it reads Zitadel's ReadWriteOnce
+    # volume), and a shared node can be nearly full: a 50m request left it
+    # unschedulable on staging. It is a short, I/O-bound stdlib script, so keep
+    # the CPU request small enough to fit.
+    resources:
+      requests:
+        cpu: "10m"
+        memory: "64Mi"
+      limits:
+        memory: "256Mi"
+    # kubectl removal (V3b, 2026-10): registry.k8s.io/kubectl (23 HIGH
+    # fixable CVEs) was ONLY ever used by the frontend Deployment's
+    # wait-for-zitadel-setup initContainer to run `kubectl wait
+    # --for=condition=complete job/<name>` — a single GET-in-a-loop against
+    # the Kubernetes API. Replaced with files/wait-for-job.py (stdlib
+    # urllib + the in-cluster ServiceAccount token/CA, same RBAC verbs
+    # frontend-rbac.yaml already granted: get/list/watch on exactly that one
+    # named Job — unchanged). The kubectlImage value key is intentionally
+    # gone; nothing in this chart references kubectl anymore.
+
+# ── External exposure: k3s Traefik Ingress (default) or NodePort ────────────
+# Both are implemented; pick one. `helm template --set exposure.mode=nodeport`
+# switches both Services to NodePort instead of rendering the Ingress.
+exposure:
+  mode: "ingress" # "ingress" | "nodeport"
+  ingress:
+    className: "traefik"
+    agentumHost: "agentum.lupid.local"
+    frontendHost: "lupid.local"
+    annotations: {}
+    tls: []
+  nodePort:
+    # Leave 0 to let Kubernetes pick from the default 30000-32767 range.
+    frontend: 30080
+    agentumApi: 30071
+    zitadelConsole: 0

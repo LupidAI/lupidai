@@ -1,0 +1,13 @@
+# Y03 Sub-A: rule 13 rejects JSONPath expressions with unbalanced brackets.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  pii:
+    rules:
+      - tool: search
+        path: $.tools[0.args.email
+        mode: hash

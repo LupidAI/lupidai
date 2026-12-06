@@ -1,0 +1,15 @@
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: leaf
+      default_enabled: true
+      risk: low
+    - id: branch
+      default_enabled: false
+      risk: medium
+      requires: [leaf, also_missing]

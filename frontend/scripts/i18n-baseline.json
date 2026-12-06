@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "app/login/login-form.tsx": 2,
+    "app/error.tsx": 0,
+    "app/(dashboard)/error.tsx": 0,
+    "components/empty-state.tsx": 0,
+    "components/error-state.tsx": 0,
+    "components/confirm-remove-dialog.tsx": 0,
+    "components/break-glass-modal.tsx": 0,
+    "components/tenant/freeze-confirm-dialog.tsx": 0,
+    "components/tenant/tenant-freeze-control.tsx": 1
+  },
+  "note": "ENT-7 i18n hardcoded-JSXText ratchet on migrated surfaces"
+}

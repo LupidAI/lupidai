@@ -1,0 +1,19 @@
+# `advice` strings that don't start with `require_hitl` are passed through
+# unchecked at rule 12 — they're parsed by other consumers downstream.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: cap
+      default_enabled: false
+      risk: medium
+  policies:
+    - id: p_other
+      default_enabled: false
+      risk: medium
+      capability: cap
+      advice: log_only

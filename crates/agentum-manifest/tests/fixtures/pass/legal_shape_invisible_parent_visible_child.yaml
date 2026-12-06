@@ -1,0 +1,20 @@
+# Master design § Validation rule 8: a `customer_visible: false` parent
+# with a `customer_visible: true` child (group-header pattern) is legal.
+apiVersion: lupid.dev/v1
+kind: AgentManifest
+metadata:
+  name: demo
+spec:
+  runtime:
+    binding_mode: orchestrator
+  capabilities:
+    - id: group_header
+      default_enabled: false
+      risk: medium
+      customer_visible: false
+    - id: visible_child
+      default_enabled: true
+      risk: low
+      parent_id: group_header
+      customer_visible: true
+      display: "Child capability"

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentum.dev/schemas/shared-responsibility-matrix.v1.json",
+  "title": "Agentum Shared Responsibility Matrix",
+  "description": "Machine-readable mapping of compliance controls to Agentum vs customer responsibilities.",
+  "type": "object",
+  "required": ["version", "controls"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "generated_by": { "type": "string" },
+    "review": {
+      "type": "object",
+      "properties": {
+        "last_reviewed": { "type": "string", "format": "date" },
+        "reviewers": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/control" }
+    }
+  },
+  "$defs": {
+    "control": {
+      "type": "object",
+      "required": [
+        "control_id",
+        "framework",
+        "description",
+        "responsible_party",
+        "agentum_provides",
+        "customer_must",
+        "evidence_location"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "control_id": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Stable identifier for the control within its framework."
+        },
+        "framework": {
+          "type": "string",
+          "enum": [
+            "NIST-800-53",
+            "HIPAA",
+            "PCI-DSS-v4.0",
+            "SOC-2",
+            "GDPR"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10
+        },
+        "responsible_party": {
+          "type": "string",
+          "enum": ["agentum", "customer", "shared"]
+        },
+        "agentum_provides": {
+          "type": "string",
+          "minLength": 4
+        },
+        "customer_must": {
+          "type": "string",
+          "minLength": 4
+        },
+        "evidence_location": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Codebase path (file or file:line) or config-path citation. Comma-separated for multiple references."
+        }
+      }
+    }
+  }
+}

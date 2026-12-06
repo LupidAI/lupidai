@@ -1,0 +1,61 @@
+{{- /*
+nginx config for engine-edge: forwards only the agentum API routes the
+agentum-shield / agentum-shield-proxy engine calls (enrolment, heartbeat,
+policy bundle, policy stream, signed audit upload, health, and the per-device
+key routes: device session, key renewal, engine upgrade target) and answers 403 to
+everything else (operator API, /metrics, docs, ...). 403, never 404: a 404 on a
+bundle route would read to the engine as "no policy yet".
+*/ -}}
+{{- if .Values.engineLoadBalancer.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lupid.componentName" (list $ "engine-edge") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "engine-edge") | nindent 4 }}
+data:
+  default.conf: |
+    upstream agentum {
+      server {{ include "lupid.componentName" (list $ "agentum") }}:{{ .Values.agentum.service.apiPort }};
+      keepalive 16;
+    }
+
+    server {
+      listen 8080;
+      server_tokens off;
+
+      proxy_http_version 1.1;
+      proxy_set_header Connection "";
+      # The ELB forwards raw TCP, so these headers can only be client-supplied: drop them.
+      proxy_set_header X-Forwarded-For "";
+      proxy_set_header X-Real-IP "";
+
+      location = /edge-healthz { access_log off; return 200 "ok\n"; }
+
+      location = /health                                           { limit_except GET  { deny all; } proxy_pass http://agentum; }
+      location = /api/v1/launcher/enroll                           { limit_except POST { deny all; } proxy_pass http://agentum; }
+      location = /api/v1/device/enroll                             { limit_except POST { deny all; } proxy_pass http://agentum; }
+      location ~ ^/api/v1/sessions/[^/]+/heartbeat$                { limit_except POST { deny all; } proxy_pass http://agentum; }
+      location ~ ^/api/v1/service/(policies|devices)/[^/]+/bundle$ { limit_except GET  { deny all; } proxy_pass http://agentum; }
+      # Per-device key routes of the engine (R07 device session + key renewal, R09 upgrade target).
+      location = /api/v1/device/session                           { limit_except POST { deny all; } proxy_pass http://agentum; }
+      location = /api/v1/device/key/renew                         { limit_except POST { deny all; } proxy_pass http://agentum; }
+      location = /api/v1/device/engine/target                     { limit_except GET  { deny all; } proxy_pass http://agentum; }
+
+      location = /api/v1/policy/stream {
+        limit_except GET { deny all; }
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass http://agentum;
+      }
+
+      location = /api/v1/logs {
+        limit_except POST { deny all; }
+        client_max_body_size 16m;
+        proxy_request_buffering off;
+        proxy_pass http://agentum;
+      }
+
+      location / { return 403; }
+    }
+{{- end }}

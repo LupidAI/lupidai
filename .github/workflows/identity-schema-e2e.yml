@@ -1,0 +1,154 @@
+name: Identity Schema E2E
+
+# S1-BE-E2E-CI-GATE — runs the identity-schema E2E test (S1-15)
+# against real Postgres + ClickHouse + a spawned Node SDK harness.
+#
+# The test at `crates/agentum-integration-tests/tests/identity_schema_e2e.rs`
+# is `#[ignore]`-gated by design (auto-skips when datastores are absent);
+# this workflow brings up the data tier and runs the suite with
+# `cargo test -- --ignored` so a regression in the schema → Cedar → audit
+# round-trip blocks the PR.
+#
+# Build-graph budget: a full data-tier setup adds ~3-5 min to CI; we
+# narrow the trigger to PRs that actually touch the surface (identity
+# schema, audit pipeline, Cedar context, TS SDK manifest layer, or this
+# workflow itself).
+
+on:
+  pull_request:
+    paths:
+      - 'crates/agentum-identity-schema/**'
+      - 'crates/agentum-authz/src/policy.rs'
+      - 'crates/agentum-audit/src/store.rs'
+      - 'crates/agentum-audit/src/endpoint/event.rs'
+      - 'crates/agentum-api/src/routes/schema.rs'
+      - 'crates/agentum-api/src/routes/scopes.rs'
+      - 'crates/agentum-core/src/models/audit.rs'
+      - 'crates/agentum-integration-tests/tests/identity_schema_e2e.rs'
+      - 'crates/agentum-integration-tests/tests/sdk-harness/acme-copilot/**'
+      - 'sdk/typescript/src/manifest/**'
+      - 'sdk/typescript/src/instrumentation/resolve-dimensions.ts'
+      - 'sdk/typescript/src/enrichment/client.ts'
+      - 'migrations/100_tenant_schemas.sql'
+      - 'migrations/101_scope_index.sql'
+      - 'migrations/134_rename_tenant_schemas_to_agent_schemas.sql'
+      - '.github/workflows/identity-schema-e2e.yml'
+  push:
+    branches: ["main"]
+    paths:
+      - 'crates/agentum-identity-schema/**'
+      - 'crates/agentum-integration-tests/tests/identity_schema_e2e.rs'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Identity-schema E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: agentum
+          POSTGRES_PASSWORD: agentum_secret
+          POSTGRES_DB: agentum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      clickhouse:
+        image: clickhouse/clickhouse-server:24
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --query 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 15
+
+    steps:
+      - name: Free disk space
+        # Mirrors the rust-audit-compliance job; the SDK harness + full
+        # workspace build is too large for the default GH runner without
+        # this trim.
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/GhcUp
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+
+      - uses: actions/checkout@v4
+
+      - name: Apply ClickHouse schema
+        # The audit store calls `ensure_schema()` at startup, but the E2E
+        # test boots a fresh AppState per scenario and needs the schema
+        # pre-applied so the first audit-row probe doesn't race the
+        # idempotent ALTER.
+        run: |
+          curl -sf "http://localhost:8123/" \
+            --data-urlencode "query=CREATE DATABASE IF NOT EXISTS agentum"
+          sed -n '/^CREATE TABLE/,$p' \
+            crates/agentum-audit/clickhouse_schema.sql | \
+            curl -sf "http://localhost:8123/" --data-binary @-
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node 20
+        # The SDK harness at `tests/sdk-harness/acme-copilot/` is spawned
+        # via `tokio::process` and lazily builds its own node_modules on
+        # first invocation, but having Node on PATH is mandatory or the
+        # spawn fails immediately.
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-e2e-identity-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-e2e-identity-
+
+      - name: Cache SDK harness node_modules
+        uses: actions/cache@v4
+        with:
+          path: crates/agentum-integration-tests/tests/sdk-harness/acme-copilot/node_modules
+          key: ${{ runner.os }}-sdk-harness-${{ hashFiles('crates/agentum-integration-tests/tests/sdk-harness/acme-copilot/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-sdk-harness-
+
+      - name: Run identity-schema E2E
+        run: make test-e2e-identity
+        env:
+          RUST_MIN_STACK: "8388608"
+          SQLX_OFFLINE: "true"
+          RUSTFLAGS: ""
+          TEST_DATABASE_URL: "postgres://agentum:agentum_secret@localhost:5432/agentum"
+          CLICKHOUSE_URL: "http://localhost:8123"
+          # The test reads CARGO_MANIFEST_DIR to locate the harness; no
+          # explicit path env needed.
+
+      - name: Surface failure logs
+        # The test prints structured trace events on the API server it
+        # spawns; surface them as build artifacts when the run fails so
+        # operators can diagnose without a re-run.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: identity-e2e-trace-logs
+          path: |
+            **/target/**/identity-e2e-*.log
+          if-no-files-found: ignore

@@ -1,0 +1,41 @@
+# cargo-nextest config — faster, process-per-test Rust test runner.
+# Install: `brew install cargo-nextest` (or `cargo install cargo-nextest --locked`).
+# Run: `make test-fast` (≈ `cargo nextest run --workspace`) — see the Makefile.
+# NOTE: nextest does NOT run doctests; `make test-fast` runs `cargo test --doc`
+# separately so doctests are still covered.
+
+[profile.default]
+# Run the whole suite even when something fails (matches the old
+# `--no-fail-fast` intent so one red crate doesn't hide the rest).
+fail-fast = false
+# nextest auto-sizes the global test-thread pool to the logical CPU count and
+# schedules processes across ALL test binaries in parallel (cargo test can only
+# parallelise within one binary at a time) — that is the bulk of the speedup.
+final-status-level = "fail"
+
+[profile.ci]
+fail-fast = false
+# CI tolerates the transient DB-connection flakiness the DB-backed suites show
+# under load; a real failure still fails after the retries.
+retries = 2
+failure-output = "immediate-final"
+status-level = "retry"
+slow-timeout = { period = "60s", terminate-after = 4 }
+
+# ── DB-backed concurrency cap ─────────────────────────────────────────────────
+# agentum-api (and the integration suite) stand up real ClickHouse + Scylla +
+# Postgres connections per test via `AppState::from_config`. At full process
+# parallelism they exhaust the connection pools (observed: ~145 `from_config`
+# panics when run with one process per CPU). Pinning these packages to a small
+# test-group lets the rest of the workspace run at full parallelism while the
+# DB-heavy tests stay under the pool ceiling — fast AND green.
+[test-groups.db-heavy]
+max-threads = 4
+
+[[profile.default.overrides]]
+filter = 'package(agentum-api) | package(agentum-integration-tests)'
+test-group = 'db-heavy'
+
+[[profile.ci.overrides]]
+filter = 'package(agentum-api) | package(agentum-integration-tests)'
+test-group = 'db-heavy'

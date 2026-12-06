@@ -1,0 +1,12 @@
+-- UI fix wave U1 (R-3) — "fetched by device" for posture revisions.
+--
+-- 230 records the policy hash of the last enforcement bundle central served
+-- for an agent. A governance-posture switch (Observe <-> Enforce) does not
+-- change that hash, so the revision detail could not tell whether the device
+-- had picked the switch up. Central now also records the bundle's
+-- `governance_posture` ('' = no per-agent override), and re-stamps whenever
+-- it changes, so a posture revision can show "fetched" as soon as the device
+-- pulls the bundle that carries it.
+--
+-- Additive + nullable. Forward-only; no down.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS bundle_served_posture TEXT;

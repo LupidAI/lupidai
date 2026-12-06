@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+---
+# Scoped to exactly what the frontend Pod's initContainer needs: block
+# startup until the zitadel-setup Job has completed (k8s-native replacement
+# for docker-compose.yml's `depends_on: zitadel-setup: condition:
+# service_completed_successfully`, which relies on a feature `kubectl apply`
+# has no equivalent of).
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend-wait") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    resourceNames:
+      - {{ include "lupid.zitadelSetupJobName" . }}
+    verbs: ["get", "list", "watch"]
+---
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: {{ include "lupid.componentName" (list $ "frontend-wait") }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "frontend") | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "lupid.componentName" (list $ "frontend") }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "lupid.componentName" (list $ "frontend-wait") }}
+  apiGroup: rbac.authorization.k8s.io

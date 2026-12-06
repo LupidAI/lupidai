@@ -1,0 +1,122 @@
+{{- /*
+k8s-native replacement for docker-compose.yml's "zitadel-setup" service
+(~lines 465-500), which used a read-only Docker-socket mount to scrape the
+machine-user PAT out of Zitadel's container logs. There is no Docker socket
+in Kubernetes, so (pre-V3b, Zitadel v2.x) files/zitadel-setup.py read the
+Zitadel Pod's logs via the Kubernetes API instead (see zitadel-setup-rbac.yaml
+for the scoped Role this needs), and writes results into a Secret
+(zitadel-credentials-secret.yaml) instead of a bind-mounted JSON file.
+
+V3b (2026-10, Zitadel v4 upgrade): Zitadel v4 no longer prints the first-run
+PAT to stdout at all (verified empirically against v4.19.4), so the primary
+PAT-bootstrap source is now the ZITADEL_FIRSTINSTANCE_PATPATH file, read off
+a read-only mount of the SAME PVC the zitadel Deployment writes it to (see
+the ZITADEL_PAT_FILE_PATH env + zitadel-data volumeMount below). The Pod-log
+scrape is kept only as a defensive fallback for a v2.x downgrade. See
+files/zitadel-setup.py's module docstring for the full PAT-source order.
+*/}}
+{{- $redirectBase := include "lupid.frontendPublicBase" $ }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "lupid.zitadelSetupJobName" . }}
+  labels:
+    {{- include "lupid.componentLabels" (list $ "zitadel-setup") | nindent 4 }}
+  {{- if .Values.zitadel.setup.asHelmHook }}
+  annotations:
+    # Re-running `helm upgrade` must re-run this Job (it's idempotent — see
+    # the module docstring) rather than Helm silently no-op'ing on an
+    # unchanged Job spec; a fresh Job name every revision guarantees that.
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+  {{- end }}
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "lupid.selectorLabels" (list $ "zitadel-setup") | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "lupid.componentName" (list $ "zitadel-setup") }}
+      # The Job mounts Zitadel's ReadWriteOnce PVC (read-only) to read the
+      # first-run PAT file, so it must run on the node where the Zitadel pod
+      # has that volume attached (otherwise: Multi-Attach error on multi-node
+      # clusters). No-op on a single-node cluster.
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "lupid.selectorLabels" (list $ "zitadel") | nindent 18 }}
+      containers:
+        - name: zitadel-setup
+          image: "{{ .Values.zitadel.setup.image.repository }}:{{ .Values.zitadel.setup.image.tag }}"
+          imagePullPolicy: {{ .Values.zitadel.setup.image.pullPolicy }}
+          command: ["python3", "/scripts/zitadel-setup.py"]
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ZITADEL_URL
+              value: "http://{{ include "lupid.componentName" (list $ "zitadel") }}:8080"
+            - name: ZITADEL_HOST
+              value: "{{ .Values.zitadel.externalDomain }}:{{ .Values.zitadel.externalPort }}"
+            - name: ZITADEL_POD_LABEL_SELECTOR
+              value: "app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=zitadel"
+            - name: ZITADEL_ADMIN_EMAIL
+              value: {{ .Values.zitadel.adminEmail | quote }}
+            - name: ZITADEL_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lupid.componentName" (list $ "zitadel") }}
+                  key: ZITADEL_ADMIN_PASSWORD
+            - name: AGENTUM_TENANT_ID
+              value: "00000000-0000-0000-0000-000000000001"
+            - name: CREDS_SECRET_NAME
+              value: {{ include "lupid.componentName" (list $ "zitadel-credentials") }}
+            - name: OIDC_REDIRECT_URI
+              value: "{{ $redirectBase }}/api/auth/callback/zitadel"
+            - name: OIDC_POST_LOGOUT_REDIRECT_URI
+              value: "{{ $redirectBase }}/login"
+            # V3b (2026-10, Zitadel v4 upgrade): the PAT file zitadel wrote to
+            # ITS copy of this same PVC (ZITADEL_FIRSTINSTANCE_PATPATH in
+            # zitadel-deployment.yaml), as seen from THIS container's own
+            # mountPath below. See files/zitadel-setup.py's module docstring.
+            {{- if .Values.zitadel.persistence.enabled }}
+            - name: ZITADEL_PAT_FILE_PATH
+              value: "/zitadel-data/agentum-setup.pat"
+            {{- end }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            {{- if .Values.zitadel.persistence.enabled }}
+            # Read-only mount of the zitadel Deployment's OWN PVC. Only safe
+            # because this chart targets a single k3s/k3d node (README,
+            # "Target"): a ReadWriteOnce PVC can be mounted by more than one
+            # Pod as long as they land on the SAME node, which is guaranteed
+            # here since there is only one node. This does NOT extend to a
+            # multi-node deployment of this chart (out of scope — see
+            # "Known limitations").
+            - name: zitadel-data
+              mountPath: /zitadel-data
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.zitadel.setup.resources | nindent 12 }}
+      volumes:
+        - name: script
+          configMap:
+            name: {{ include "lupid.componentName" (list $ "zitadel-setup-script") }}
+            defaultMode: 0o555
+        {{- if .Values.zitadel.persistence.enabled }}
+        - name: zitadel-data
+          persistentVolumeClaim:
+            claimName: {{ include "lupid.componentName" (list $ "zitadel") }}
+            readOnly: true
+        {{- end }}

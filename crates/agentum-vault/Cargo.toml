@@ -1,0 +1,35 @@
+[package]
+name = "agentum-vault"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+
+[dependencies]
+agentum-core     = { path = "../agentum-core" }
+agentum-identity = { path = "../agentum-identity" }
+
+async-trait = { workspace = true }
+tokio       = { workspace = true }
+serde       = { workspace = true }
+serde_json  = { workspace = true }
+sqlx        = { workspace = true }
+reqwest     = { workspace = true }
+tracing     = { workspace = true }
+uuid        = { workspace = true }
+chrono      = { workspace = true }
+dashmap     = { workspace = true }
+ahash       = { workspace = true }
+sha2        = { workspace = true }
+hmac        = { workspace = true }
+hex         = { workspace = true }
+# Z12 — GcpSecretsManagerProvider: SA-key OAuth2 RS256 assertion + base64 of
+# the Secrets Manager response `data` field.
+base64       = { workspace = true }
+jsonwebtoken = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+wiremock = "0.6"

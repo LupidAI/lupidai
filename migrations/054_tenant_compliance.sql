@@ -1,0 +1,44 @@
+-- Migration 054: Compliance profile + overrides (Sprint 2.5.2, Task 2.5.2.1).
+--
+-- Extends the `tenant_settings` overlay (migration 040) with two columns that
+-- together declare a tenant's compliance posture.  The profile name selects a
+-- pre-built catalog entry in `agentum-compliance::profiles` (standard, hipaa,
+-- pci_dss, gdpr, fedramp, minimal), and `compliance_overrides` is a JSON blob
+-- of tenant-specific tightenings that are merged on top of the profile's
+-- defaults at provider-build time.
+--
+-- Resolution order at the masking pipeline (see
+-- `agentum-api::compliance_provider::DbCompliancePolicyProvider`):
+--   1. Resolve `compliance_profile` → built-in `ProfileSpec`.  `NULL` / row
+--      absent → fall through to `standard`.
+--   2. Parse `compliance_overrides` JSON (`{}` by default).  Merge into the
+--      spec per `validate_override()` rules (tenant can tighten, never loosen).
+--   3. Synthesize a `MaskingPolicy` and hand it to the audit pipeline.
+--
+-- Storage notes:
+--   * `compliance_profile` is TEXT (not an ENUM) because sqlx::Any cannot
+--     bind PG enum types portably; the application layer validates against the
+--     built-in catalog at upsert time and rejects unknown names with 400.
+--   * `compliance_overrides` is TEXT (not JSONB) for the same reason that
+--     migrations 033/038/050 use TEXT for JSON-shaped columns — sqlx::Any has
+--     no reliable JSONB codec across the Postgres + SQLite test harness.
+--     Round-trip via `serde_json` at the application boundary.
+--   * `DEFAULT 'standard'` means pre-existing rows that never set the column
+--     still get a sensible posture (SOC 2 baseline, PII → HMAC, 1-year hot
+--     retention).  Fresh tenants created by the signup handler inherit the
+--     same default until an Admin activates something stricter.
+--
+-- Overrides semantics: the override JSON shape is open-ended (so we don't have
+-- to migrate every time the profile catalog grows), but at write time the API
+-- rejects any override that would loosen a profile's mandatory floor.  E.g. a
+-- HIPAA tenant cannot override `masking.user_email` to `plaintext`.
+-- Validation lives in `agentum-compliance::profiles::validate_override`.
+--
+-- Activation emits a `compliance_profile_activated` audit event with the
+-- previous profile name + new profile name + override JSON in `detail`.  This
+-- makes the posture change discoverable via the audit feed and is the same
+-- pattern used by `tenant_audit_keys_rotated` (Sprint 2.5.1.2).
+
+ALTER TABLE tenant_settings
+    ADD COLUMN IF NOT EXISTS compliance_profile   TEXT,
+    ADD COLUMN IF NOT EXISTS compliance_overrides TEXT NOT NULL DEFAULT '{}';

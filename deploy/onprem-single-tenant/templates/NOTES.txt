@@ -1,0 +1,56 @@
+lupid-onprem has been installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+1. Wait for everything to come up (postgres/clickhouse/redis/zitadel first,
+   then agentum, then the zitadel-setup Job, then frontend):
+   kubectl get pods -n {{ .Release.Namespace }} -w
+
+2. The zitadel-setup Job is a Helm post-install/post-upgrade hook — it only
+   starts once Helm has submitted every other manifest, and may take a
+   couple of minutes (it waits for Zitadel's own first-run DB migration).
+   Watch it directly:
+   kubectl logs -n {{ .Release.Namespace }} job/{{ include "lupid.componentName" (list $ "zitadel-setup") }} -f
+
+3. Verify the API:
+{{- if eq .Values.exposure.mode "ingress" }}
+   curl -sf http://{{ .Values.exposure.ingress.agentumHost }}/health
+{{- else }}
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "lupid.componentName" (list $ "agentum") }} 7071:{{ .Values.agentum.service.apiPort }} &
+   curl -sf http://localhost:7071/health
+{{- end }}
+
+4. Mint an admin operator API key. The in-pod `agentum admin api-keys mint`
+   CLI path needs an already-authenticated operator session (chicken/egg on
+   a fresh install) — for the FIRST key, run scripts/mint-admin-key.sh from a
+   machine that can reach the API and holds `secrets.operatorSecretHex`
+   (it signs its own bootstrap X-Agentum-Operator HMAC header):
+     AGENTUM_API_URL=http://localhost:7071 \
+     AGENTUM_OPERATOR_SECRET=<secrets.operatorSecretHex> \
+     ./scripts/mint-admin-key.sh --email you@example.com --role admin
+   If `agentum.bootstrapAdminEmail` was set, that operator can instead sign
+   in to the dashboard (Credentials provider: email + the Zitadel admin
+   password from scripts/gen-secrets.sh's output) and mint keys from there,
+   or via `kubectl exec` once signed in once:
+     kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "lupid.componentName" (list $ "agentum") }} -- \
+       agentum admin api-keys mint --email you@example.com --role admin --expires-in 30d
+
+5. Dashboard:
+{{- if eq .Values.exposure.mode "ingress" }}
+   http://{{ .Values.exposure.ingress.frontendHost }}
+{{- else }}
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "lupid.componentName" (list $ "frontend") }} 3000:{{ .Values.frontend.port }} &
+   http://localhost:3000
+{{- end }}
+   Login: Credentials form, {{ .Values.zitadel.adminEmail }} / <zitadel.adminPassword
+   from scripts/gen-secrets.sh>. (The "Sign in with Zitadel" SSO button needs
+   Zitadel's own login UI to be browser-reachable, which this chart does not
+   expose by default — see README "Known limitations".)
+
+6. Zitadel admin console (only needed for troubleshooting OIDC/org state):
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "lupid.componentName" (list $ "zitadel") }} 8080:8080 &
+   http://localhost:8080/ui/console  ({{ .Values.zitadel.adminEmail }} / <zitadel.adminPassword>)
+
+External database connectivity (in-cluster service DNS):
+  PostgreSQL : {{ include "lupid.componentName" (list $ "postgres") }}:5432/{{ .Values.postgres.db }}  (+ {{ .Values.postgres.zitadelDb }} for Zitadel)
+  ClickHouse : {{ include "lupid.componentName" (list $ "clickhouse") }}:8123/{{ .Values.clickhouse.db }}
+  Redis      : {{ include "lupid.componentName" (list $ "redis") }}:6379
+  ScyllaDB   : not deployed (Task 1 — optional, single-tenant on-prem runs without it)

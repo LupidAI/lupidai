@@ -1,0 +1,210 @@
+name: Build Engine Bundles (linux-x86_64 + linux-aarch64)
+
+# R08 (issue #8 / WS3): ONE versioned engine bundle per OS/architecture, built
+# and released by this ONE upstream workflow, each WITH its eBPF objects.
+#
+#   bpf    — builds agentum-ebpf.o + agentum-ebpf-uprobe once per TARGET arch on
+#            an x86 runner (BPF bytecode is host-independent, but aya's ctx.arg()
+#            pt_regs layout is selected by `bpf_target_arch`, so the uprobe
+#            object differs per arch). nightly + rust-src (-Z build-std=core —
+#            bpfel-unknown-none has no prebuilt std) + bpf-linker.
+#   build  — native runner per arch; userspace binaries built inside Amazon
+#            Linux 2023 (glibc floor 2.34, checked), packaged with the bpf
+#            job's objects via `--bpf-from`.
+#   release— on an `engine-v*` tag (or dispatch with release=true): a GitHub
+#            release carrying both tarballs + their .sha256. Copy them into
+#            central's AGENTUM_ENGINE_DIST_DIR (or point
+#            AGENTUM_ENGINE_DIST_URL at the release) and endpoints install with
+#            `curl -fsSL <central>/engine/install.sh | sudo sh -s -- --token …`.
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["engine-v*", "v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Bundle version (default: crate version + git sha)"
+        required: false
+        default: ""
+      release:
+        description: "Create a GitHub release"
+        type: boolean
+        required: false
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BUILD_IMAGE: public.ecr.aws/amazonlinux/amazonlinux:2023
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then v="$INPUT_VERSION"
+          elif [ "$REF_TYPE" = tag ]; then v="${REF_NAME#engine-v}"; v="${v#v}"
+          else v="$(./scripts/build-shield-artifacts.sh --print-version)"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  bpf:
+    name: eBPF objects (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM + Clang (bpf-linker prereq)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm-dev libclang-dev clang
+      - name: Install Rust nightly + rust-src
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup toolchain install nightly --profile minimal --component rust-src
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/bin/bpf-linker
+            crates/agentum-ebpf/target
+            crates/agentum-ebpf-uprobe/target
+          key: bpf-${{ matrix.arch }}-${{ hashFiles('crates/agentum-ebpf*/Cargo.lock') }}
+      - name: Install bpf-linker
+        run: command -v bpf-linker || cargo install bpf-linker --locked --version '^0.10'
+      - name: Build BPF objects for ${{ matrix.arch }}
+        run: ./scripts/build-shield-artifacts.sh --bpf-only --skip-tarball --arch=${{ matrix.arch }}
+      - name: Verify BPF ELF format
+        run: |
+          file dist/linux-${{ matrix.arch }}/lib/agentum-ebpf.o      | grep -qi "eBPF"
+          file dist/linux-${{ matrix.arch }}/lib/agentum-ebpf-uprobe | grep -qi "eBPF"
+          test "$(cat dist/linux-${{ matrix.arch }}/lib/BPF_ARCH)" = "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpf-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}/lib/
+          retention-days: 7
+          if-no-files-found: error
+
+  build:
+    name: Bundle (linux-${{ matrix.arch }})
+    needs: [meta, bpf]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bpf-${{ matrix.arch }}
+          path: bpf
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Build + package in Amazon Linux 2023
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e VERSION -e ARCH -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            "$BUILD_IMAGE" bash -euo pipefail -c '
+              [ "$(uname -m)" = "$ARCH" ] || { echo "build container is $(uname -m), expected $ARCH" >&2; exit 1; }
+              dnf install -y -q gcc gcc-c++ make cmake perl pkgconf-pkg-config openssl-devel \
+                git jq tar gzip findutils which file binutils curl-minimal
+              curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal
+              . "$HOME/.cargo/env"
+              git config --global --add safe.directory /src
+              ./scripts/build-shield-artifacts.sh --arch="$ARCH" --bpf-from=bpf --version="$VERSION"
+              B=dist/linux-$ARCH/bin
+              floor=$(objdump -T $B/agentum-shield $B/agentum-shield-proxy | grep -o "GLIBC_[0-9.]*" | sed "s/GLIBC_//" | sort -Vu | tail -1)
+              [ "$(printf "%s\n2.34\n" "$floor" | sort -V | tail -1)" = "2.34" ] || { echo "glibc floor $floor is newer than 2.34" >&2; exit 1; }
+              echo "glibc_floor=$floor"
+              chown -R "$HOST_UID:$HOST_GID" /src/dist
+            '
+      - name: Smoke-test the bundle installer (arch guard + checksums)
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p /tmp/b && tar -xzf dist/agentum-engine-*-linux-"$ARCH".tar.gz -C /tmp/b
+          (cd /tmp/b && sha256sum --quiet -c SHA256SUMS)
+          bash -n /tmp/b/install.sh
+          grep -q "BUNDLE_ARCH=\"$ARCH\"" /tmp/b/install.sh
+          cat /tmp/b/BUILD_INFO
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentum-engine-linux-${{ matrix.arch }}
+          path: |
+            dist/agentum-engine-*-linux-${{ matrix.arch }}.tar.gz
+            dist/agentum-engine-*-linux-${{ matrix.arch }}.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [meta, build]
+    if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: agentum-engine-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          cd dist
+          files=()
+          for arch in x86_64 aarch64; do
+            t="agentum-engine-$VERSION-linux-$arch.tar.gz"
+            [ -f "$t" ] && [ -f "$t.sha256" ] || { echo "missing $arch bundle" >&2; exit 1; }
+            files+=("$t" "$t.sha256")
+          done
+          gh release create "engine-v$VERSION" "${files[@]}" --target "$GITHUB_SHA" \
+            --title "agentum-engine $VERSION (linux-x86_64, linux-aarch64)" \
+            --notes "Endpoint engine bundles. Copy both files per arch into central's AGENTUM_ENGINE_DIST_DIR, or set AGENTUM_ENGINE_DIST_URL to this release's download URL and copy only the .sha256 files. Endpoints: curl -fsSL <central>/engine/install.sh | sudo sh -s -- --token <lpe1>."

@@ -1,0 +1,112 @@
+# cargo-audit configuration for the Lupid (Agentum) workspace.
+#
+# POLICY. An entry in `ignore` is a documented, narrowly-scoped exception —
+# never a dismissal. Every entry must state:
+#   (a) how the vulnerable crate enters the dependency graph,
+#   (b) why the vulnerable code path is not reachable in THIS workspace,
+#   (c) the concrete remediation that lets the entry be deleted.
+# A rationale that cannot be written in those terms does not belong here: if
+# there is a published fix and no reachability argument, upgrade instead of
+# suppressing. Claims about the deployed architecture must be checkable
+# against the source tree, with file paths given.
+#
+# Last reviewed: 2026-08-26.
+
+[advisories]
+ignore = [
+    # -----------------------------------------------------------------------
+    # RUSTSEC-2026-0048 / RUSTSEC-2026-0044 — aws-lc-sys 0.39.1
+    # (via aws-lc-rs 1.16.2).
+    #
+    # How it enters the graph: `rustls` 0.23 enables its `aws-lc-rs` backend as
+    # a DEFAULT feature, and the root `Cargo.toml` declares
+    #     rustls = { version = "0.23", features = ["ring"] }
+    # WITHOUT `default-features = false`. Adding "ring" does not displace the
+    # default backend, so aws-lc-rs -> aws-lc-sys is linked in even though it
+    # is not the provider this workspace uses.
+    #
+    # Why the code path is not exercised: every rustls call site in the
+    # first-party tree installs the *ring* provider explicitly via
+    # `rustls::crypto::ring::default_provider().install_default()` —
+    # crates/agentum-gateway/src/proxy.rs, crates/agentum-shield-proxy/src/mitm.rs,
+    # crates/agentum-tls-probe-resolver. Separately, nothing in this tree builds
+    # a certificate-revocation or client-certificate verifier: grepping
+    # {crates,agentum-cli}/**/*.rs for `CertRevocation`, `revocation_list`,
+    # `WebPkiClientVerifier` and `ClientCertVerifier` returns zero hits.
+    #
+    # CORRECTION (2026-08-26): the rationale previously recorded here claimed
+    # there was "no direct upgrade path available without a major rustls bump".
+    # That was wrong twice over — rustls is already on its current major
+    # (0.23.37, per Cargo.lock), and the real remediation needs no upgrade at
+    # all.
+    #
+    # Status: PROVISIONAL, held only on the reachability argument above. No
+    # claim is made here about the technical scope of the two advisories beyond
+    # what their published text says; re-read them at the next review.
+    # REMEDIATION / TRACKING: set `default-features = false` on the workspace
+    # `rustls` dependency (keeping the explicit "ring" feature), confirm with
+    # `cargo tree -i aws-lc-sys` that the crate has left the graph, then delete
+    # these two entries.
+    "RUSTSEC-2026-0048",
+    "RUSTSEC-2026-0044",
+
+    # -----------------------------------------------------------------------
+    # RUSTSEC-2023-0071 — rsa 0.9.10, "Marvin Attack" timing sidechannel in
+    # RSA private-key operations. There is no fixed release on the rsa 0.9.x
+    # line, so there is nothing to upgrade to.
+    #
+    # How it enters the graph — two paths, neither of them production code:
+    #   1. `sqlx-mysql`, an OPTIONAL sqlx driver this workspace does not
+    #      enable. The root Cargo.toml requests sqlx features
+    #      ["runtime-tokio", "postgres", "any", "uuid", "chrono", "migrate"] —
+    #      no "mysql". `Cargo.lock` still lists the crate because a lockfile
+    #      records the whole resolution graph, including optional dependencies
+    #      that are never activated; it is not compiled into any binary.
+    #   2. `crates/agentum-identity/Cargo.toml`, inside [dev-dependencies].
+    #      Its only use is `#[cfg(test)]` code in
+    #      `crates/agentum-identity/src/user_auth.rs`, which generates
+    #      throwaway 2048-bit keypairs for JWKS test fixtures.
+    #
+    # Why the code path is not exercised in production: no shipped path
+    # performs an RSA private-key operation. RS256 JWT *verification*
+    # (agentum-identity `user_auth.rs` / `kms.rs`) runs through
+    # `jsonwebtoken` 9.3.1, which is backed by `ring` rather than by this
+    # crate, and the Marvin Attack targets private-key decryption, not
+    # signature verification.
+    #
+    # TRACKING: re-check on every sqlx bump. If the `mysql` driver feature is
+    # ever enabled, or if `rsa` is promoted out of [dev-dependencies], this
+    # entry must be deleted and the advisory addressed for real.
+    "RUSTSEC-2023-0071",
+]
+
+# ---------------------------------------------------------------------------
+# REMOVED 2026-08-26 — RUSTSEC-2024-0363 (sqlx <= 0.7.4: "Binary Protocol
+# Misinterpretation caused by Truncating or Overflowing Casts").
+#
+# This advisory used to be suppressed with the rationale: "Agentum uses SQLite
+# via sqlx with a trusted local database, mitigating remote risk." That is
+# factually wrong about the deployed architecture:
+#
+#   * Primary state is PostgreSQL, reached over the network. SQLite is not
+#     merely unused — it is REJECTED. `AgentumConfig::validate` in
+#     crates/agentum-core/src/config.rs hard-errors on a `sqlite:` URL with
+#     "SQLite is not supported in production; use a PostgreSQL URL", and then
+#     requires `database_url` to start with `postgres://` or `postgresql://`.
+#     The workspace sqlx dependency does not enable the `sqlite` driver.
+#   * The advisory is a *binary wire-protocol* truncation issue, i.e. it
+#     applies precisely to the PostgreSQL-over-TCP configuration this project
+#     actually runs.
+#
+# A fixed release exists (sqlx 0.8.1+), so this is an unpatched dependency
+# rather than an accepted risk, and no reachability argument was available to
+# replace the incorrect one. The suppression has therefore been deleted rather
+# than re-argued.
+#
+# CONSEQUENCE, ACCEPTED DELIBERATELY: `cargo audit` — including the
+# `security-audit` job in .github/workflows/ci.yml — will now FAIL on this
+# advisory until the workspace is migrated from sqlx 0.7.4 to 0.8.x. That is a
+# breaking API change touching every manifest that depends on sqlx plus the
+# `sqlx::AnyPool` usage in agentum-core. The red build is the tracking
+# mechanism; do not re-add this entry to turn it green.
+# ---------------------------------------------------------------------------

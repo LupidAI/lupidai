@@ -1,0 +1,8 @@
+error[E0080]: evaluation panicked: PRE-S2-01: AuditEvent persisted field is missing from ClickHouseAuditRow. Add the matching field to ClickHouseAuditRow + ensure_schema() + the embedded CREATE TABLE/SQLite DDL. See spec PRE-S2-01.
+  --> tests/compile_fail/missing_clickhouse_field.rs:28:1
+   |
+28 | / assert_audit_event_clickhouse_parity! {
+29 | |     audit_event_fields = AUDIT_EVENT_PERSISTED_FIELDS,
+30 | |     clickhouse_row_fields = CLICKHOUSE_AUDIT_ROW_FIELDS,
+31 | | }
+   | |_^ evaluation of `_` failed here
