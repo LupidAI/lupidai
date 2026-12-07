@@ -5,7 +5,7 @@
     "title": "Agentum API",
     "description": "Agent identity, authentication, and policy enforcement API",
     "license": {
-      "name": "Apache-2.0"
+      "name": "AGPL-3.0-only"
     },
     "version": "0.1.0"
   },

@@ -8,11 +8,17 @@ and audit. Much of this source tree -- the Rust crates, the CLI, and the
 configuration files -- still uses the project's original name, "Agentum". The
 two names refer to the same product.
 
-This product is licensed under the Apache License, Version 2.0. A complete and
-unmodified copy of the License is distributed with this product in the file
-LICENSE, and is also available at:
+This product is licensed under the GNU Affero General Public License, version 3
+only (AGPL-3.0-only). A complete and unmodified copy of that licence is
+distributed with this product in the file LICENSE, and is also available at:
 
-    http://www.apache.org/licenses/LICENSE-2.0
+    https://www.gnu.org/licenses/agpl-3.0.html
+
+Some parts are licensed differently, as listed in LICENSING.md: the client SDKs
+in sdk/ and the crate crates/agentum-shield-tunnel-protocol/ are licensed under
+the Apache License, Version 2.0 (copies in sdk/LICENSE and in that crate's
+LICENSE file), and the four eBPF crates are licensed under AGPL-3.0-only OR
+GPL-2.0-only (GPL-2.0 text in LICENSES/GPL-2.0-only.txt).
 
 This product includes third-party software. The notices in this file are those a
 redistributor is required to reproduce, together with the third-party components
@@ -45,7 +51,8 @@ Counts measured at the initial commit of this repository:
   * 698 third-party Rust crate versions in the workspace production dependency
     closure, excluding dev-dependencies and build-dependencies. The command
     above reports 736 entries in total; 38 of those are this project's own
-    workspace members, which are covered by the Apache-2.0 grant in LICENSE.
+    workspace members, which are covered by this project's own licences
+    (see LICENSING.md).
 
   * 947 production npm package entries in frontend/package-lock.json, counting
     entries not marked "dev" and excluding platform-specific "optional"
@@ -69,7 +76,7 @@ Mozilla Public License 2.0 -- 7 Rust crates
 The following crates are licensed under the MPL-2.0, a file-level copyleft
 licence. If you modify these files and distribute them, you must make the
 modified files available under the MPL-2.0. Using them unmodified as libraries
-imposes no obligation on this project's own Apache-2.0 licensed source.
+imposes no obligation on this project's own source.
 
     webauthn-rs             0.5.5   https://github.com/kanidm/webauthn-rs
     webauthn-rs-core        0.5.5   https://github.com/kanidm/webauthn-rs
@@ -105,9 +112,9 @@ Conjunctive licences -- multiple licences apply at once
     ring 0.17.14 -- declared licence expression "Apache-2.0 AND ISC".
         Both licences apply simultaneously; this is not a choice. ring also
         distributes BoringSSL-derived code under its own separate licence
-        files (LICENSE-BoringSSL, an OpenSSL/SSLeay-style licence, and
-        LICENSE-other-bits). Copyright Brian Smith and the ring and BoringSSL
-        authors. https://github.com/briansmith/ring
+        files: LICENSE-BoringSSL, which in 0.17.14 is the Apache License 2.0,
+        and LICENSE-other-bits, an ISC-style licence. Copyright Brian Smith
+        and the ring and BoringSSL authors. https://github.com/briansmith/ring
 
     aws-lc-rs, aws-lc-sys -- conjunctive expressions combining
         (Apache-2.0 OR ISC OR MIT), (Apache-2.0 OR ISC OR MIT-0),

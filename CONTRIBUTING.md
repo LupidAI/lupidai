@@ -215,29 +215,32 @@ test(authn): add JWT revocation integration tests
 
 ### Licensing
 
-This project is licensed under the Apache License 2.0. The authoritative grant
-is the `LICENSE` file at the repository root, together with the attribution
-notices in `NOTICE`.
+This project is licensed under the GNU Affero General Public License v3.0 only
+(AGPL-3.0-only), with a few Apache-2.0 and GPL-2.0 exceptions listed in
+`LICENSING.md`. The authoritative grant is the `LICENSE` file at the repository
+root, together with `LICENSING.md` and the attribution notices in `NOTICE`.
 
 - **Per-file headers are optional, not required.** This repository does not use
-  per-file license headers, and no CI check enforces one. Apache-2.0 section
-  4(a) requires the license text to travel with the work — it does not require
-  a header on every file — so the root `LICENSE` covers the whole tree. You may
-  add an `// SPDX-License-Identifier: Apache-2.0` header to a file you create
-  if you like, but please do not open a PR that backfills headers across the
-  tree, and do not treat a missing header as a defect to fix in passing.
+  per-file license headers, and no CI check enforces one; the root `LICENSE`
+  and `LICENSING.md` cover the whole tree. You may add an
+  `// SPDX-License-Identifier: AGPL-3.0-only` header (or the identifier
+  `LICENSING.md` gives for that directory) to a file you create if you like,
+  but please do not open a PR that backfills headers across the tree, and do
+  not treat a missing header as a defect to fix in passing.
 - **Do not remove, rename, or edit `LICENSE` or `NOTICE`,** and do not strip
   attribution notices from third-party code you vendor or adapt. If you add a
   dependency or adapt third-party code, add the required attribution to
   `NOTICE` in the same PR.
-- **Contributions you choose to submit are licensed under Apache-2.0.** Per
-  Apache-2.0 section 5, any contribution you intentionally submit for inclusion
-  in this work is licensed under the same terms as the project, with no
-  additional conditions, unless you say otherwise in writing. There is no CLA.
-- **You are not obliged to contribute anything back.** Apache-2.0 expressly
-  permits you to fork this project and to modify and use it privately without
-  publishing your changes. Upstreaming improvements is something we hope for
-  and appreciate, not something the license requires of you.
+- **Contributions you choose to submit are licensed under Apache-2.0.** Any
+  contribution you intentionally submit for inclusion in this work is licensed
+  under the Apache License 2.0, with no additional conditions, unless you say
+  otherwise in writing. That lets the maintainers ship it as part of Lupid
+  under AGPL-3.0 and under commercial licences. There is no CLA.
+- **You are not obliged to contribute anything back.** You may fork Lupid and
+  modify it for your own use without publishing your changes. AGPL-3.0 only
+  asks for your source when you distribute a modified version, or let other
+  people use one over a network. Upstreaming improvements is something we hope
+  for and appreciate.
 
 ### SQL / Migrations
 

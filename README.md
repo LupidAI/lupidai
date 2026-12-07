@@ -22,7 +22,7 @@
   &nbsp;·&nbsp;
   <a href="https://docs.lupid.ai/api/">API</a>
   &nbsp;·&nbsp;
-  <a href="LICENSE">Apache 2.0</a>
+  <a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <br>
@@ -341,7 +341,9 @@ Bug reports, fixes and opinions about policy languages are all welcome. Read [CO
 
 Found a vulnerability? Please don't open a public issue. Use [GitHub private vulnerability reporting](https://github.com/LupidAI/lupidai/security/advisories/new) instead; [SECURITY.md](SECURITY.md) has the details.
 
-Lupid is licensed under [Apache 2.0](LICENSE). See also [NOTICE](NOTICE).
+Lupid is open source under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). The client SDKs in [`sdk/`](sdk/) and the wire-protocol crate stay under Apache 2.0, so you can ship them inside closed-source applications, and the eBPF crates are also available under GPL-2.0. [LICENSING.md](LICENSING.md) has the details.
+
+If AGPL doesn't work for your organisation, talk to us at [lupid.ai](https://www.lupid.ai) about a commercial licence. See also [NOTICE](NOTICE).
 
 ## Contributors
 

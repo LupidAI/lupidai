@@ -364,7 +364,7 @@ services:
   #
   # LICENCE: ScyllaDB Open Source 5.4.x is AGPL-3.0. This is a SEPARATE,
   # unmodified image pulled at runtime — it is not linked into, bundled with, or
-  # distributed as part of this Apache-2.0 project, and this project talks to it
+  # distributed as part of this project, and this project talks to it
   # only over the CQL wire protocol. Later ScyllaDB releases (6.x / 2025.x)
   # moved to the source-available ScyllaDB Source Available License, so the
   # floating tag is deliberately NOT used here.

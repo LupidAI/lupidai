@@ -7,7 +7,7 @@ use utoipa::OpenApi;
         title = "Agentum API",
         version = "0.1.0",
         description = "Agent identity, authentication, and policy enforcement API",
-        license(name = "Apache-2.0"),
+        license(name = "AGPL-3.0-only"),
     ),
     paths(
         // `register_agent` and its utoipa path were deleted; atomic create

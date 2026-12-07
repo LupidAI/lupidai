@@ -2,7 +2,8 @@
 name = "agentum-ebpf-uprobe-common"
 version.workspace = true
 edition = "2021"
-license.workspace = true
+# Compiled into the kernel-side eBPF programs; dual-licensed (see LICENSING.md).
+license = "AGPL-3.0-only OR GPL-2.0-only"
 
 # Shared types between:
 #   - agentum-ebpf-uprobe (BPF kernel-side, target bpfel-unknown-none, no_std)

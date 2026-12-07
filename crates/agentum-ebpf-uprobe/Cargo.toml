@@ -4,7 +4,7 @@
 name = "agentum-ebpf-uprobe"
 version = "2.0.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "AGPL-3.0-only OR GPL-2.0-only"
 
 # ─── Build requirements ───────────────────────────────────────────────────────
 # P.2a.1 — BPF program skeleton for the OpenSSL uprobe chain.

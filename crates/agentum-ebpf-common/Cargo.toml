@@ -2,7 +2,8 @@
 name = "agentum-ebpf-common"
 version.workspace = true
 edition = "2021"
-license.workspace = true
+# Compiled into the kernel-side eBPF programs; dual-licensed (see LICENSING.md).
+license = "AGPL-3.0-only OR GPL-2.0-only"
 
 # This crate must be no_std-compatible so it can be used in both:
 #   - the BPF program (crates/agentum-ebpf, target: bpfel-unknown-none)

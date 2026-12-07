@@ -94,11 +94,14 @@ resolver = "2"
 [workspace.package]
 version = "2.0.0"
 rust-version = "1.75"
-# Whole-monorepo licence. Every workspace member inherits this via
-# `license.workspace = true`. The two workspace-EXCLUDED BPF crates
-# (crates/agentum-ebpf, crates/agentum-ebpf-uprobe) cannot inherit and
-# declare `license = "Apache-2.0"` literally instead.
-license = "Apache-2.0"
+# Whole-monorepo licence: AGPL-3.0-only (root LICENSE). Every workspace member
+# inherits this via `license.workspace = true`, except the crates listed in
+# LICENSING.md, which declare their licence literally:
+#   - agentum-shield-tunnel-protocol: Apache-2.0
+#   - agentum-ebpf-common, agentum-ebpf-uprobe-common: AGPL-3.0-only OR GPL-2.0-only
+# The two workspace-EXCLUDED BPF crates (crates/agentum-ebpf,
+# crates/agentum-ebpf-uprobe) cannot inherit and declare `AGPL-3.0-only OR GPL-2.0-only` literally.
+license = "AGPL-3.0-only"
 
 [workspace.dependencies]
 # R23: the neutral policy model (see the member comment above).
