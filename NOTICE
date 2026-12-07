@@ -8,9 +8,13 @@ and audit. Much of this source tree -- the Rust crates, the CLI, and the
 configuration files -- still uses the project's original name, "Agentum". The
 two names refer to the same product.
 
-This product is licensed under the Apache License, Version 2.0. A complete and
-unmodified copy of the License is distributed with this product in the file
-LICENSE, and is also available at:
+This product is licensed under the Lupid Personal and Internal Use License
+1.0.0, except the client SDKs in sdk/ and the wire-protocol crate in
+crates/agentum-shield-tunnel-protocol/, which are licensed under the Apache
+License, Version 2.0. A complete copy of the former is distributed with this
+product in the file LICENSE. Complete and unmodified copies of the Apache
+License are in sdk/LICENSE and crates/agentum-shield-tunnel-protocol/LICENSE,
+and it is also available at:
 
     http://www.apache.org/licenses/LICENSE-2.0
 
@@ -45,7 +49,9 @@ Counts measured at the initial commit of this repository:
   * 698 third-party Rust crate versions in the workspace production dependency
     closure, excluding dev-dependencies and build-dependencies. The command
     above reports 736 entries in total; 38 of those are this project's own
-    workspace members, which are covered by the Apache-2.0 grant in LICENSE.
+    workspace members, which are covered by this project's own licence in
+    LICENSE (agentum-shield-tunnel-protocol under Apache-2.0, the rest under
+    the Lupid Personal and Internal Use License 1.0.0).
 
   * 947 production npm package entries in frontend/package-lock.json, counting
     entries not marked "dev" and excluding platform-specific "optional"
@@ -69,7 +75,7 @@ Mozilla Public License 2.0 -- 7 Rust crates
 The following crates are licensed under the MPL-2.0, a file-level copyleft
 licence. If you modify these files and distribute them, you must make the
 modified files available under the MPL-2.0. Using them unmodified as libraries
-imposes no obligation on this project's own Apache-2.0 licensed source.
+imposes no obligation on this project's own source.
 
     webauthn-rs             0.5.5   https://github.com/kanidm/webauthn-rs
     webauthn-rs-core        0.5.5   https://github.com/kanidm/webauthn-rs

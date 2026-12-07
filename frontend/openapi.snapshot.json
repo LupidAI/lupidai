@@ -5,7 +5,7 @@
     "title": "Agentum API",
     "description": "Agent identity, authentication, and policy enforcement API",
     "license": {
-      "name": "Apache-2.0"
+      "name": "Lupid Personal and Internal Use License 1.0.0"
     },
     "version": "0.1.0"
   },

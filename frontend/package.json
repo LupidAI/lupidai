@@ -2,7 +2,7 @@
   "name": "frontend",
   "version": "2.0.0",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "LicenseRef-Lupid-Personal-Internal-Use-1.0.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

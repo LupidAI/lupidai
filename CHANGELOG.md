@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (licence)
+- Lupid is now source-available under the Lupid Personal and Internal Use License 1.0.0 (`LICENSE`), replacing Apache-2.0. Personal use and a company's internal business use, including changes for those purposes, are permitted; selling, redistributing, or offering Lupid to others as a hosted or managed service are not. The client SDKs (`sdk/`) and the tunnel wire-protocol crate (`crates/agentum-shield-tunnel-protocol/`) stay Apache-2.0, each with its own `LICENSE`. Package metadata (`Cargo.toml`, `package.json`) and the OpenAPI `info.license` now name the new licence.
+
 ### Added
 - **R01 (High):** Argument-level governance of shell commands on the endpoint plane. The shield-proxy Gate-2 shell check runs on the new tree-sitter analyzer (`evaluate_shell_call_v2`). Every program a `bash` tool call would run becomes its own Cedar request with facts about its arguments, including programs inside pipes, `$(...)`, loops, functions, `sudo`, `xargs`, `find -exec`, `sh -c`, and the commands inside `aws ssm send-command` and `ssh host '...'`.
   - New Cedar action ids: `tool:bash:<program>`, `tool:bash:<program>:<verb>` (for example `tool:bash:kubectl:get`, `tool:bash:aws:ec2:describe-instances`), `tool:bash:@ssm:<program>` for remote commands, and `tool:bash:@unanalyzable` for a command Lupid cannot fully analyse (with `reasons` such as `dynamic_command_name`, `dynamic_eval`, `sources_file`). `tool:bash:*` covers every form except `@unanalyzable`, which must be named explicitly.

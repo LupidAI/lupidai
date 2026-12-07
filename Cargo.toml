@@ -94,11 +94,14 @@ resolver = "2"
 [workspace.package]
 version = "2.0.0"
 rust-version = "1.75"
-# Whole-monorepo licence. Every workspace member inherits this via
-# `license.workspace = true`. The two workspace-EXCLUDED BPF crates
-# (crates/agentum-ebpf, crates/agentum-ebpf-uprobe) cannot inherit and
-# declare `license = "Apache-2.0"` literally instead.
-license = "Apache-2.0"
+# Whole-monorepo licence: the Lupid Personal and Internal Use License 1.0.0
+# in the root LICENSE file. It is not on the SPDX list, so it is named with an
+# SPDX `LicenseRef-`. Every workspace member inherits this via
+# `license.workspace = true`, except agentum-shield-tunnel-protocol, which
+# stays Apache-2.0 and declares that literally. The two workspace-EXCLUDED BPF
+# crates (crates/agentum-ebpf, crates/agentum-ebpf-uprobe) cannot inherit and
+# declare the same `LicenseRef-` literally instead.
+license = "LicenseRef-Lupid-Personal-Internal-Use-1.0.0"
 
 [workspace.dependencies]
 # R23: the neutral policy model (see the member comment above).

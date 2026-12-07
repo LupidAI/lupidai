@@ -2,7 +2,8 @@
 name = "agentum-shield-tunnel-protocol"
 version.workspace = true
 edition = "2021"
-license.workspace = true
+# Stays Apache-2.0 (see ./LICENSE) so third parties can implement the wire format.
+license = "Apache-2.0"
 description = "JSON-RPC 2.0 wire protocol for the Agentum Shield tunnel helper (macOS NETransparentProxyProvider / Windows WFP callout)."
 repository = "https://github.com/LupidAI/lupidai"
 keywords = ["agentum", "shield", "tunnel", "jsonrpc", "ipc"]

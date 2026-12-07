@@ -22,7 +22,7 @@
   &nbsp;·&nbsp;
   <a href="https://docs.lupid.ai/api/">API</a>
   &nbsp;·&nbsp;
-  <a href="LICENSE">Apache 2.0</a>
+  <a href="LICENSE">License</a>
 </p>
 
 <br>
@@ -45,7 +45,7 @@ Then a prompt shows up that nobody planned for. Maybe it's a web page the agent 
 
 **Lupid sits on the path the call actually takes and checks it against a policy you wrote.** Every tool call, MCP call and outbound HTTP request is checked. Allowed calls go through. Denied calls don't, and the model's request never reaches your code. Either way, the decision goes in the audit log with the rule that made it.
 
-It's open source, you run it yourself, and it doesn't care which model, framework or runtime your agent uses.
+The source is public, you run it yourself, and it doesn't care which model, framework or runtime your agent uses.
 
 ## The policy is the product
 
@@ -341,7 +341,9 @@ Bug reports, fixes and opinions about policy languages are all welcome. Read [CO
 
 Found a vulnerability? Please don't open a public issue. Use [GitHub private vulnerability reporting](https://github.com/LupidAI/lupidai/security/advisories/new) instead; [SECURITY.md](SECURITY.md) has the details.
 
-Lupid is licensed under [Apache 2.0](LICENSE). See also [NOTICE](NOTICE).
+Lupid is source-available under the [Lupid Personal and Internal Use License 1.0.0](LICENSE). You may use and modify it for personal use and for your company's internal business operations; you may not sell it, redistribute it, or offer it to others as a hosted or managed service. To do any of those, talk to us at [lupid.ai](https://www.lupid.ai) about a commercial licence.
+
+The client SDKs in [`sdk/`](sdk/) and the wire-protocol crate in [`crates/agentum-shield-tunnel-protocol/`](crates/agentum-shield-tunnel-protocol/) stay under [Apache 2.0](sdk/LICENSE), so you can ship them inside your own applications. See also [NOTICE](NOTICE).
 
 ## Contributors
 
